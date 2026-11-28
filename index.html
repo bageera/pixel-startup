@@ -32,6 +32,23 @@
         #ui.hud-hidden > *:not(#hudCollapse) { display: none; }
         #hudCollapse { display: inline-block; }
 
+        /* Panel dock: undocked = a dock affordance in the tab bar; docked = the panel
+           slides away and a fixed handle appears at the viewport's right edge. The
+           handle lives OUTSIDE #controlPanel (a transformed ancestor would re-anchor
+           position:fixed). */
+        #controlPanel { transform: translateX(0); transition: transform .25s ease-out; }
+        #panelUndock { display: none; }
+        body.panel-docked { overflow-x: hidden; }
+        body.panel-docked #controlPanel { transform: translateX(calc(100% + 6px)); }
+        body.panel-docked #panelDock { display: none; }
+        body.panel-docked #panelUndock {
+            display: flex; position: fixed; right: 0; top: 20px; z-index: 60;
+            width: 26px; height: 72px; align-items: center; justify-content: center;
+            background: #111827; border: 1px solid #374151; border-right: 0;
+            border-radius: 4px 0 0 4px; color: #9ca3af;
+        }
+        body.panel-docked #panelUndock:hover { color: #d1d5db; }
+
         #ui {
             position: absolute;
             top: 10px;
@@ -93,6 +110,10 @@
                 channels: 'channels',
                 model: 'model', models: 'models',
                 ownerLogin: 'Owner login',
+                ownerLoginTitle: 'Owner login (AI Director + briefings)',
+                ownerActive: 'Owner · session active',
+                ownerActiveTitle: 'Owner session active — AI Director and briefings unlocked',
+                panelDock: 'Dock / show panel',
                 loginNeeded: 'Owner login required — use the 🔒 lock above.',
                 officeStatus: 'office status', live: 'live', bindingVerified: 'runtime binding verified'
             },
@@ -123,6 +144,10 @@
                 channels: 'canales',
                 model: 'modelo', models: 'modelos',
                 ownerLogin: 'Acceso propietario',
+                ownerLoginTitle: 'Acceso de propietario (Director IA + informes)',
+                ownerActive: 'Propietario · sesión activa',
+                ownerActiveTitle: 'Sesión de propietario activa — Director IA e informes desbloqueados',
+                panelDock: 'Anclar / mostrar panel',
                 loginNeeded: 'Se requiere acceso de propietario — usa el candado 🔒 arriba.',
                 officeStatus: 'estado de la oficina', live: 'en vivo', bindingVerified: 'enlace de ejecución verificado'
             }
@@ -150,6 +175,7 @@
             LANG = lang;
             localStorage.setItem('pixel_lang', lang);
             applyI18n();
+            renderOwnerAuth();
         }
 
         // G28: HUD collapse — hide all overlay chrome except the toggle itself.
@@ -166,6 +192,40 @@ if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (na
   document.documentElement.classList.add('pixel-lite');
 window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').classList.add('hud-hidden'));
         }
+
+        // Panel dock — slide the control panel away; the tab-bar button re-pins to the
+        // right edge as a fixed handle. Preference survives reload.
+        function togglePanelDock() {
+            const docked = document.body.classList.toggle('panel-docked');
+            document.documentElement.style.overflowX = docked ? 'hidden' : '';
+            localStorage.setItem('pixel_panel_docked', docked ? '1' : '0');
+        }
+
+        // Owner auth chip — state is SERVER truth (auth/check), never a client-side flag.
+        let OWNER_AUTHED = false;
+        function renderOwnerAuth() {
+            const btn = document.getElementById('ownerLoginBtn');
+            if (!btn) return;
+            // t() values are trusted constants (not user data) — static-safe innerHTML
+            btn.innerHTML = OWNER_AUTHED ? '<span style="color:#4ade80;">🔓</span> ' + t('ownerActive')
+                                         : '🔒 ' + t('ownerLogin');
+            btn.title = OWNER_AUTHED ? t('ownerActiveTitle') : t('ownerLoginTitle');
+        }
+        async function refreshOwnerState() {
+            try {
+                let res = await fetch('/api/v1/auth/check', { credentials: 'same-origin' });
+                if (res.status === 404) res = await fetch('/api/auth/check', { credentials: 'same-origin' });  // node-era parity fallback
+                OWNER_AUTHED = res.ok;
+            } catch (e) { OWNER_AUTHED = false; }
+            renderOwnerAuth();
+        }
+        window.addEventListener('DOMContentLoaded', () => {
+            if (localStorage.getItem('pixel_panel_docked') === '1') {
+                document.body.classList.add('panel-docked');
+                document.documentElement.style.overflowX = 'hidden';
+            }
+            refreshOwnerState();
+        });
     </script>
 </head>
 <body>
@@ -176,7 +236,7 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
             <div id="runtimeChips" style="display:flex;flex-direction:column;gap:2px;margin-top:4px;font-size:11px;"></div>
             <div id="officeStatusChips" style="display:flex;flex-direction:column;gap:2px;margin-top:4px;font-size:11px;"></div>
             <div id="langToggle" style="margin-top:6px;font-size:11px;color:#9ca3af;cursor:pointer;pointer-events:auto;" onclick="setLang(LANG==='en'?'es':'en')" title="Language / Idioma">🌐 <span id="langLabel">EN</span></div>
-            <div id="ownerLoginBtn" style="margin-top:2px;font-size:11px;color:#9ca3af;cursor:pointer;pointer-events:auto;" onclick="ownerLogin()" title="Owner login (AI Director + briefings)">🔒 <span data-i18n="ownerLogin">Owner login</span></div>
+            <div id="ownerLoginBtn" style="margin-top:2px;font-size:11px;color:#9ca3af;cursor:pointer;pointer-events:auto;" onclick="ownerLogin()" title="Owner login (AI Director + briefings)">🔒 <span id="ownerAuthLabel">Owner login</span></div>
             <div id="hudVersion" style="margin-top:2px;font-size:10px;color:#6b7280;"></div>
             <div id="hudCollapse" style="margin-top:4px;font-size:11px;color:#9ca3af;cursor:pointer;pointer-events:auto;" onclick="toggleHud()" title="Hide / show the HUD overlay">◱ HUD</div>
         </div>
@@ -184,7 +244,7 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
 
     <!-- Interactive Control Panel -->
     <div id="controlPanel" class="bg-gray-800 rounded-lg shadow-xl w-96 flex flex-col h-[800px] border border-gray-700">
-        
+
         <!-- Tabs: icon-only (labels stay sr-only for a11y + i18n) so five tabs never crowd the 384px panel -->
         <div class="flex border-b border-gray-700 bg-gray-900 rounded-t-lg">
             <button id="tabChat" title="AI Director" data-i18n-title="aiDirector" aria-label="AI Director" class="flex-1 py-2.5 text-blue-400 border-b-2 border-blue-400 flex items-center justify-center hover:text-blue-300 transition-colors">
@@ -207,6 +267,10 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
             <button id="tabContacts" title="Contacts" data-i18n-title="contacts" aria-label="Contacts" class="flex-1 py-2.5 text-gray-400 hover:text-gray-200 flex items-center justify-center transition-colors">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                 <span class="sr-only" data-i18n="contacts">Contacts</span>
+            </button>
+            <button id="panelDock" title="Dock / show panel" data-i18n-title="panelDock" aria-label="Dock panel" onclick="togglePanelDock()" class="px-3 text-gray-400 hover:text-gray-200 flex items-center justify-center transition-colors">
+                <svg id="panelDockChev" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transition: transform .25s ease-out;"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                <span class="sr-only" data-i18n="panelDock">Dock panel</span>
             </button>
         </div>
 
@@ -346,6 +410,11 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
             </div>
         </div>
     </div>
+
+    <button id="panelUndock" title="Dock / show panel" data-i18n-title="panelDock" aria-label="Dock panel" onclick="togglePanelDock()">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        <span class="sr-only" data-i18n="panelDock">Dock panel</span>
+    </button>
 
     <script>
         const canvas = document.getElementById('gameCanvas');
@@ -1784,6 +1853,7 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
             })
             .catch(err => {
                 console.error(err);
+                if (typeof err === 'string') refreshOwnerState();  // authored 401 message → session state changed
                 const msgs = document.getElementById('chatMessages');
                 if(msgs.lastChild && msgs.lastChild.textContent.includes('Thinking...')) msgs.lastChild.remove();
                 addChatMessage('System', typeof err === 'string' ? err : t('ollamaConnError'), 'ai');
@@ -2338,8 +2408,8 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ password: pw })
                 });
-                if (res.ok) { addChatMessage('System', 'Owner session established. AI Director unlocked.', 'ai'); }
-                else { addChatMessage('System', 'Login failed (' + res.status + ').', 'ai'); }
+                if (res.ok) { OWNER_AUTHED = true; renderOwnerAuth(); addChatMessage('System', 'Owner session established. AI Director unlocked.', 'ai'); }
+                else { OWNER_AUTHED = false; renderOwnerAuth(); addChatMessage('System', 'Login failed (' + res.status + ').', 'ai'); }
             } catch (e) { addChatMessage('System', 'Login error: ' + e.message, 'ai'); }
         }
 
