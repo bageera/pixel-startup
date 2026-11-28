@@ -1535,24 +1535,68 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
             input.focus();
         }
 
+        // Rich chat text: escape FIRST (LLM and user text are data, never markup),
+        // then light data-shaped formatting — "- " lines become a bulleted rail,
+        // "Label:" becomes a bold term, **bold** stands out, numbers get the accent.
+        function fmtLine(s) {
+            return s
+                .replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white">$1</strong>')
+                .replace(/(\d[\d.,]*%?)/g, '<span class="text-blue-300 font-medium">$1</span>');
+        }
+        function renderChatText(raw) {
+            const lines = escapeHtml(raw || '').split('\n');
+            const out = [];
+            let list = [];
+            const flush = () => {
+                if (list.length) {
+                    out.push('<div class="border-l-2 border-purple-400/40 pl-2.5 my-1.5 space-y-1">' + list.join('') + '</div>');
+                    list = [];
+                }
+            };
+            for (const line of lines) {
+                const t = line.trim();
+                if (!t) { flush(); continue; }
+                if (t.startsWith('- ')) {
+                    const body = fmtLine(t.slice(2));
+                    const m = body.match(/^([^:<]{1,40}):\s*(.*)$/);
+                    list.push(m ? '<div><span class="text-gray-100 font-semibold">' + m[1] + '</span> ' + m[2] + '</div>'
+                                : '<div>' + body + '</div>');
+                    continue;
+                }
+                flush();
+                if (/:$/.test(t) && t.length < 60) {
+                    out.push('<div class="text-[10px] uppercase tracking-wider text-gray-400 mt-2 mb-1">' + t.replace(/:$/, '') + '</div>');
+                } else {
+                    const body = fmtLine(t);
+                    const m = body.match(/^([^:<]{1,40}):\s+(.*)$/);   // "Bottom line:" / "Grabbing mail:" paragraph labels
+                    out.push(m ? '<div><span class="text-gray-100 font-semibold">' + m[1] + ':</span> ' + m[2] + '</div>'
+                               : '<div>' + body + '</div>');
+                }
+            }
+            flush();
+            return out.join('');
+        }
+
         function addChatMessage(sender, message, type = 'user') {
             const container = document.getElementById('chatMessages');
             const history = document.getElementById('chatHistory');
-            
+
             const div = document.createElement('div');
             // Clases base
             div.className = 'flex flex-col p-3 rounded-lg border';
-            
+
             // Estilos específicos según tipo
             if (type === 'user') {
                 div.classList.add('bg-blue-900/40', 'border-blue-500/30', 'self-end', 'ml-8', 'w-4/5', 'items-end', 'ml-auto');
             } else {
                 div.classList.add('bg-gray-700/50', 'border-gray-600/50', 'mr-8', 'w-4/5');
             }
-            
+
             div.innerHTML = `
                 <span class="text-[10px] uppercase font-bold mb-1 tracking-wider ${type === 'user' ? 'text-blue-300' : 'text-purple-400'}">${sender}</span>
-                <span class="text-xs text-gray-200 leading-snug ${type === 'user' ? 'text-right' : ''}">${message}</span>
+                ${type === 'user'
+                    ? `<span class="text-xs text-gray-200 leading-snug text-right whitespace-pre-wrap">${escapeHtml(message)}</span>`
+                    : `<div class="text-xs text-gray-200 leading-snug space-y-1.5">${renderChatText(message)}</div>`}
             `;
             
             container.appendChild(div);
@@ -1576,7 +1620,7 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
                 const data = await res.json();
                 
                 // Format the briefing text with line breaks for HTML
-                const formatted = (data.briefing || t('noBriefing')).replace(/\n/g, '<br>');
+                const formatted = escapeHtml(data.briefing || t('noBriefing')).replace(/\n/g, '<br>');
                 
                 // Add as a special Charon briefing message
                 const container = document.getElementById('chatMessages');
