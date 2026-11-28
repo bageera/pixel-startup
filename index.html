@@ -1658,7 +1658,7 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
                 body: JSON.stringify(chiefMode ? { prompt: command, mode: 'chief' } : { prompt: command })
             })
             .then(res => {
-                if (res.status === 401) throw new Error(t('loginNeeded'));
+                if (res.status === 401) throw t('loginNeeded');
                 if(!res.ok) throw new Error('API Error');
                 return res.json();
             })
@@ -1786,7 +1786,7 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
                 console.error(err);
                 const msgs = document.getElementById('chatMessages');
                 if(msgs.lastChild && msgs.lastChild.textContent.includes('Thinking...')) msgs.lastChild.remove();
-                addChatMessage('System', t('ollamaConnError'), 'ai');
+                addChatMessage('System', typeof err === 'string' ? err : t('ollamaConnError'), 'ai');
             });
         });
 
