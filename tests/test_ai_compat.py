@@ -191,10 +191,10 @@ def test_g32_chief_mode_requires_harness_and_uses_real_context():
             assert "Chief of Staff" in system  # chief system prompt, not the nav contract
             # grounded ONLY in observed state: the G8 probe result + real task rows
             owner = calls[0]["messages"][1]["content"]
-            assert "CONNECTED HARNESS (hermes)" in owner
+            assert "WORK harness (hermes)" in owner
             assert "COMMUNICATION CHANNELS: the office chat" in owner
             assert "no extra channels enabled" in owner
-            assert "TASK COUNTS BY STATUS" in owner and "ROSTER:" in owner
+            assert "TASK BOARD" in owner and "ROSTER:" in owner
 
     anyio.run(drive)
 

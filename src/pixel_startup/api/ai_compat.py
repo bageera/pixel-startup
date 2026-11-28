@@ -12,7 +12,6 @@ registry — never a private fetch.
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
@@ -82,15 +81,24 @@ def _chief_context(request: Request, harness: str) -> str:
             probe = resp.get("result") if isinstance(resp.get("result"), dict) else {}
     except Exception:  # noqa: BLE001 - probe failure is an honest offline fact
         probe = {}
-    probe_summary = (
-        f"harness online: {bool(probe.get('online'))}"
-        f"; gateway: {json.dumps((probe.get('gateway') or {}))[:160]}"
-        f"; platforms: {probe.get('platforms') or []}"
-        if probe
-        else "harness probe unavailable (honest-offline)"
-    )
-    parts.append(f"CONNECTED HARNESS ({harness}): {probe_summary}")
+    probe_summary: str
+    if probe:
+        gw = probe.get("gateway") or {}
+        agents = gw.get("active_agents")
+        agent_note = f"; {agents} agents signed in" if isinstance(agents, int) else ""
+        plat = ", ".join(probe.get("platforms") or []) or "none"
+        state = "online" if probe.get("online") else "offline"
+        harness_note = f"the {harness} work harness is {state}{agent_note}"
+        probe_summary = f"{harness_note}; listening channels: {plat}"
+    else:
+        probe_summary = f"the {harness} work harness is unreachable right now"
+    parts.append(f"WORK harness ({harness}): {probe_summary}")
     task_rows: list[dict] = []
+    names: dict[str, str] = {}
+    try:
+        names = {e["employee_id"]: e["display_name"] for e in EmployeeStore(db).all()}
+    except Exception:  # noqa: BLE001 - roster unavailable stays honest, empty names
+        names = {}
     try:
         cur = db.conn.execute(
             "SELECT task_id, objective, status, assigned_employee_id FROM tasks"
@@ -102,14 +110,42 @@ def _chief_context(request: Request, harness: str) -> str:
         }
     except Exception:  # noqa: BLE001
         counts = {}
-    parts.append(f"TASK COUNTS BY STATUS: {counts or 'no tasks'}")
-    if task_rows:
-        rows = "; ".join(
-            f"{r['task_id']} [{r['status']}] {r['objective'][:80]}"
-            f" -> {r['assigned_employee_id'] or 'unassigned'}"
-            for r in task_rows
+    if counts:
+        ledger = ", ".join(f"{n} {s}" for s, n in sorted(counts.items()))
+        in_flight = sum(
+            n
+            for s, n in counts.items()
+            if s in ("created", "planning", "authorized", "dispatched", "running")
         )
+        board = f"TASK BOARD: {ledger}"
+        board += f"; {in_flight} in flight" if in_flight else "; nothing in flight"
+        parts.append(board)
+    else:
+        parts.append("TASK BOARD: empty - nothing has been dispatched")
+    if task_rows:
+
+        def row_note(r: dict) -> str:
+            owner = names.get(r["assigned_employee_id"], "someone")
+            return f", assigned to {owner}" if r["assigned_employee_id"] else ""
+
+        rows = "; ".join(f"'{r['objective'][:70]}' ({r['status']}{row_note(r)})" for r in task_rows)
         parts.append(f"RECENT TASKS (real rows, newest first): {rows}")
+    try:
+        cur = db.conn.execute(
+            "SELECT tr.task_id, tr.status, tr.result, t.objective FROM task_results tr"
+            " LEFT JOIN tasks t ON t.task_id = tr.task_id"
+            " ORDER BY tr.updated_at DESC LIMIT 5"
+        )
+        outcomes = [dict(r) for r in cur.fetchall()]
+        if outcomes:
+            lines = "; ".join(
+                f"'{(r['objective'] or '')[:60] or r['task_id']}' finished {r['status']} -"
+                f" {str(r['result'])[:140]}"
+                for r in outcomes
+            )
+            parts.append(f"EXECUTION OUTCOMES (newest first): {lines}")
+    except Exception:  # noqa: BLE001 - no results table rows reads as none
+        pass
     try:
         roster = [
             f"{e['display_name']} ({e['lifecycle']}, harness {e['harness']})"
@@ -199,12 +235,17 @@ def _channels_note(request: Request) -> str:
 _CHIEF_SYSTEM = (
     "You are the Chief of Staff of this virtual office, answering the owner."
     " Work from ONLY the provided data - never invent capabilities, tasks or"
-    " results. When asked to EVALUATE: assess what is feasible given the roster"
-    " and harness state. When asked to REPORT: summarize the real task rows."
-    " If the owner asks you to HANDLE a task: name which employee/harness would"
-    " get it and state that dispatch goes through the office delegation plan"
-    " with owner approval - do not claim work has started unless the task rows"
-    " show it. Keep answers short plain text, no markdown headings."
+    " results. If the owner speaks of a task that is not on the board, say"
+    " plainly that no task row exists yet. Never claim a request was approved,"
+    " dispatched or routed unless the board or outcomes show it."
+    " Speak in plain human words: employees by name, tasks by intent, counts"
+    " as numbers. No task ids, pids, gateway or table jargon unless asked."
+    " When asked to EVALUATE: assess feasibility given the roster and harness."
+    " When asked to REPORT: summarize the real task rows in short sentences."
+    " If the owner asks the office to DO a task the roster can carry out:"
+    " describe in one or two sentences what would happen, then end with"
+    " exactly one line OFFER: dispatch <employee name> | <objective>."
+    " The dispatch happens only when the owner presses the dispatch button."
 )
 
 

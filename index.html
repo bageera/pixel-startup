@@ -114,6 +114,7 @@
                 ownerActive: 'Owner · session active',
                 ownerActiveTitle: 'Owner session active — AI Director and briefings unlocked',
                 panelDock: 'Dock / show panel',
+                approveDispatch: 'Approve & dispatch',
                 loginNeeded: 'Owner login required — use the 🔒 lock above.',
                 officeStatus: 'office status', live: 'live', bindingVerified: 'runtime binding verified'
             },
@@ -148,6 +149,7 @@
                 ownerActive: 'Propietario · sesión activa',
                 ownerActiveTitle: 'Sesión de propietario activa — Director IA e informes desbloqueados',
                 panelDock: 'Anclar / mostrar panel',
+                approveDispatch: 'Aprobar y enviar',
                 loginNeeded: 'Se requiere acceso de propietario — usa el candado 🔒 arriba.',
                 officeStatus: 'estado de la oficina', live: 'en vivo', bindingVerified: 'enlace de ejecución verificado'
             }
@@ -1606,6 +1608,73 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
             }, 10);
         }
 
+        // Chief OFFER: dispatch <name> | <objective> → an approve-and-dispatch row.
+        // The click routes through the REAL executor (owner session == workload.owner);
+        // the task row is then on the board and every later chief answer can track it.
+        function addChiefOffer(target, objective) {
+            const container = document.getElementById('chatMessages');
+            const history = document.getElementById('chatHistory');
+            const div = document.createElement('div');
+            div.className = 'flex items-center justify-between gap-2 p-2.5 rounded-lg border border-purple-500/40 bg-purple-900/20 mr-8';
+            div.innerHTML = `<div class="text-[11px] text-gray-300 leading-snug min-w-0">
+                <div><span class="font-semibold text-gray-100">${escapeHtml(target)}</span></div>
+                <div class="truncate" title="${escapeHtml(objective)}">${escapeHtml(objective)}</div>
+            </div>`;
+            const btn = document.createElement('button');
+            btn.className = 'bg-blue-600 hover:bg-blue-500 text-white text-[11px] px-2.5 py-1.5 rounded transition-colors whitespace-nowrap';
+            btn.textContent = t('approveDispatch');
+            btn.onclick = () => chiefDispatch(target, objective, div, btn);
+            div.appendChild(btn);
+            container.appendChild(div);
+            setTimeout(() => { history.scrollTop = history.scrollHeight; }, 10);
+        }
+
+        async function chiefDispatch(target, objective, offerDiv, btn) {
+            btn.disabled = true;
+            btn.textContent = '...';
+            try {
+                const st = await fetch('/api/v1/office/state');
+                if (!st.ok) throw new Error('office state HTTP ' + st.status);
+                const state = await st.json();
+                const emp = (state.employees || []).find(
+                    e => (e.display_name || '').toLowerCase() === target.toLowerCase()
+                );
+                if (!emp || !emp.binding_id) {
+                    throw new Error(target + " has no verified binding or dispatch grant");
+                }
+                const res = await fetch('/api/v1/capabilities/execute', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        capability: 'delegate.' + emp.harness + '.task',
+                        scope: 'company',
+                        binding_id: emp.binding_id,
+                        request_key: 'chat-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
+                        payload: { target_employee_id: emp.employee_id, objective: objective }
+                    })
+                });
+                const body = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    const r = body.result || body;
+                    offerDiv.remove();
+                    addChatMessage('System',
+                        (r.dispatched ? 'Dispatched' : 'Not dispatched') + ': ' + objective +
+                        (r.reason ? ' - ' + r.reason : '') +
+                        (r.task_id ? ' (task row is on the board for tracking)' : ''),
+                        'ai');
+                } else {
+                    const err = (body.error || {}).message || body.detail || 'refused';
+                    addChatMessage('System', 'Dispatch refused (' + res.status + '): ' + err, 'ai');
+                    btn.disabled = false;
+                    btn.textContent = t('approveDispatch');
+                }
+            } catch (e) {
+                addChatMessage('System', 'Dispatch failed: ' + e.message, 'ai');
+                btn.disabled = false;
+                btn.textContent = t('approveDispatch');
+            }
+        }
+
         // Nocturnal Briefing — Charon delivers AI-generated status report
         async function getNocturnalBriefing() {
             const btn = document.getElementById('briefingBtn');
@@ -1782,11 +1851,14 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
                 // Chief mode answers are prose (the chief evaluates/reports);
                 // nav mode stays strict JSON actions.
                 if (chiefMode && data.mode === 'chief') {
+                    const offerM = responseText.match(/OFFER: dispatch (.+) \| (.+)/);
+                    const prose = offerM ? responseText.replace(offerM[0], '').trim() : responseText;
                     const msgs = document.getElementById('chatMessages');
                     if (msgs.lastChild && msgs.lastChild.textContent.includes('Thinking...')) {
                         msgs.lastChild.remove();
                     }
-                    addChatMessage('Chief (' + data.harness + ')', responseText, 'ai');
+                    addChatMessage('Chief (' + data.harness + ')', prose, 'ai');
+                    if (offerM) addChiefOffer(offerM[1].trim(), offerM[2].replace(/^"|"$/g, '').trim());
                     return;
                 }
 
