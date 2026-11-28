@@ -147,6 +147,29 @@ def _chief_context(request: Request, harness: str) -> str:
     except Exception:  # noqa: BLE001 - no results table rows reads as none
         pass
     try:
+        inbox = request.app.state.container.providers.get("comms_email_read")
+        if inbox is None:
+            parts.append("MAIL: reader unavailable")
+        else:
+
+            def who(e: dict) -> str:
+                addr = str(e["from"]).split("<")[-1].rstrip("> ")
+                return addr or "unknown"
+
+            for acct in ("operations", "owner"):
+                try:
+                    res = inbox.check(acct, 6)
+                    data = (res.get("result") or {}) if isinstance(res, dict) else {}
+                    emails = data.get("emails") or []
+                    summary = "; ".join(f"'{e['subject'][:60]}' from {who(e)}" for e in emails)
+                    recent = data.get("count", 0)
+                    note = f"{recent} recent; newest: {summary}" if summary else "box empty"
+                    parts.append(f"MAILBOX {acct} (newest first): {note}")
+                except Exception:  # noqa: BLE001 - an unreachable mailbox reads as its honest state
+                    parts.append(f"MAILBOX {acct}: unreachable right now")
+    except Exception:  # noqa: BLE001
+        parts.append("MAIL: reader unavailable")
+    try:
         roster = [
             f"{e['display_name']} ({e['lifecycle']}, harness {e['harness']})"
             for e in EmployeeStore(db).all()

@@ -162,7 +162,13 @@ def _imap_runner(host: str, port: str, script: str, env_vars: dict[str, str]) ->
             for p, e in decode_header(s or "")
         )
 
-    conn = imaplib.IMAP4_SSL(host, int(port))
+    def _imap_conn(host: str, port: str):
+        # Demo/local mailboxes run plain IMAP (GreenMail et al); prod stays SSL.
+        if (os.environ.get("EMAIL_IMAP_TLS") or "1") in ("0", "false", "False"):
+            return imaplib.IMAP4(host, int(port))
+        return imaplib.IMAP4_SSL(host, int(port))
+
+    conn = _imap_conn(host, port)
     try:
         conn.login(env_vars["EMAIL_USER"], env_vars["EMAIL_PASS"])
         conn.select('"INBOX"', readonly=True)

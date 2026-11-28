@@ -48,12 +48,15 @@ endif
 	  -v $(HERMES_HOME):/hermes-home:ro -e HERMES_HOME=/hermes-home \
 	  -e PIXEL_HERMES_LIVENESS=file \
 	  $(IMAGE):latest
+	@$(MAKE) mail >/dev/null 2>&1 || echo "mail sidecar not started (run `make mail` to see why)"
 
 stop: ## Stop and remove the running stack
 	-docker stop $(IMAGE)
 	-docker rm $(IMAGE)
 	-docker stop pixel-minio
 	-docker rm pixel-minio
+	-docker stop pixel-mail
+	-docker rm pixel-mail
 
 restart: ## stop + start (rebuilds from current source, cached)
 	$(MAKE) stop
@@ -81,6 +84,18 @@ run: ## Back-compat alias for start
 tag: ## Tag the current commit as annotated v$(VERSION) (SemVer, from package.json) and push the tag
 	git tag -a v$(VERSION) -m "v$(VERSION)"
 	git push origin v$(VERSION)
+
+mail: ## Demo IMAP+SMTP mailbox on pixelnet (GreenMail; office accounts, changeme2026)
+	docker network inspect pixelnet >/dev/null 2>&1 || docker network create pixelnet
+	docker rm -f pixel-mail 2>/dev/null || true
+	docker run -d --name pixel-mail --network pixelnet \
+	  -e JAVA_OPTS='-Dgreenmail.users=owner@pixelstartup.local:changeme2026,investments@pixelstartup.local:changeme2026,operations@pixelstartup.local:changeme2026,accounts@pixelstartup.local:changeme2026,contact@pixelstartup.local:changeme2026,helpdesk@pixelstartup.local:changeme2026,notify@pixelstartup.local:changeme2026,notification@pixelstartup.local:changeme2026,openproject@pixelstartup.local:changeme2026,filtering@pixelstartup.local:changeme2026' \
+	  greenmail/standalone:2.1.2
+	@sleep 5 && python3 tools/seed-mail.py | docker exec -i $(IMAGE) python3 - 2>/dev/null || true
+	@echo "pixel-mail up (IMAP 3143 plain, SMTP 3025) and seeded"
+
+seed-mail: ## Fill the demo mailbox with sample mail (needs pixel-mail + office container up)
+	python3 tools/seed-mail.py | docker exec -i $(IMAGE) python3 -
 
 contracts: ## Validate G3 language-neutral contracts (node + python), fixture parity
 	node tests/contracts/validate_contracts.js
