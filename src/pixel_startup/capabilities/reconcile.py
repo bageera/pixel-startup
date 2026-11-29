@@ -68,6 +68,174 @@ async def org_queue(request: Request, _auth: str = Depends(require_auth)) -> Any
     }
 
 
+_BOOTSTRAP_DISCOVER_STEP = 2
+
+
+@router.post("/api/v1/org/discover")
+async def org_discover(request: Request, _auth: str = Depends(require_auth)) -> Any:
+    """D4: deterministic resource discovery — manual authorization respected."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body: dict = {}
+    db = request.app.state.container.providers["db"]
+    adapters = request.app.state.container.harness_adapters
+    from pixel_startup.persistence.store import AuditStore
+
+    return discover_resources(
+        db,
+        adapters,
+        AuditStore(db),
+        task_id=str(body.get("task_id") or ""),
+        requested_by=str(body.get("requested_by") or "owner"),
+    )
+
+
+def discover_resources(
+    db: Database,
+    adapters: dict[str, Any],
+    audit: Any,
+    task_id: str,
+    requested_by: str = "owner",
+) -> dict:
+    """D4: deterministic, office-executed resource discovery.
+
+    Runs ONLY on an authorized bootstrap discover row (manual CHO
+    authorization is the precondition — discover never auto-runs and never
+    dispatches the harness). Probes the registered harness manifests fresh
+    (D2 facets), persists each harness-reported resource claim through the
+    existing provider lifecycle (evidence merge, never erase), and completes
+    the row as office-executed local work. Zero inference: service names and
+    status only — no mailbox/Mattermost conversation content is read, no
+    teams/channels are created, no credentials are retrieved, and nothing
+    here depends on openclaw gateway credentials (B1-independent)."""
+    from pixel_startup.capabilities.delegation import _audit
+    from pixel_startup.capabilities.negotiation import (
+        ProviderLifecycleStore,
+        derive_lifecycle,
+        hermes_manifest,
+        openclaw_manifest,
+    )
+
+    tasks = TaskStore(db)
+    row = tasks.get(task_id)
+    if row is None or row.get("kind") != "g35.bootstrap":
+        return {
+            "discovered": False,
+            "reason": "not a bootstrap row",
+            "task_id": task_id,
+        }
+    try:
+        payload = json.loads(row.get("payload") or "{}")
+    except (json.JSONDecodeError, ValueError):
+        payload = {}
+    if not isinstance(payload, dict) or payload.get("step") != _BOOTSTRAP_DISCOVER_STEP:
+        return {
+            "discovered": False,
+            "reason": "only the bootstrap discover step executes here",
+            "task_id": task_id,
+        }
+    if row["status"] != "authorized":
+        return {
+            "discovered": False,
+            "reason": (
+                f"row is '{row['status']}', not 'authorized'; discovery respects manual"
+                " authorization and never auto-runs"
+            ),
+            "task_id": task_id,
+        }
+    manifests: dict[str, dict[str, Any]] = {}
+    probe_errors: dict[str, str] = {}
+    builders = {"openclaw": openclaw_manifest, "hermes": hermes_manifest}
+    for name, adapter in sorted((adapters or {}).items()):
+        builder = builders.get(name)
+        if builder is None:
+            continue
+        try:
+            manifests[name] = builder(adapter)
+        except Exception as exc:  # noqa: BLE001 - probe failure is an honest fact
+            probe_errors[name] = type(exc).__name__
+    store = ProviderLifecycleStore(db)
+    dimension_keys = (
+        "presence",
+        "capability_support",
+        "configuration",
+        "authorization",
+        "credential_availability",
+    )
+    discovered: list[dict[str, str]] = []
+    for harness_name, manifest in sorted(manifests.items()):
+        for entry in manifest.get("resources") or []:
+            provider_id = f"g35d.{harness_name}.{entry['provider']}"
+            dims = {
+                "presence": True,  # harness-reported claim, not office-verified
+                "capability_support": False,  # operations unknown until reported
+                "configuration": True,  # connected = configured claim
+                "authorization": False,  # organizational authorization required
+                "credential_availability": False,  # unknown until harness reports it
+                "checked_at": _now(),
+                "suggested_scope_proposal": entry["suggested_scope"],  # D8: proposal only
+                "office_authorization": entry["office_authorization"],
+                "credential_status_reported": entry["credential_status"],
+                "operations_reported": entry["operations"],
+            }
+            store.create(provider_id, scope="company")
+            state = derive_lifecycle({k: dims[k] for k in dimension_keys})
+            # same-state repeat merges evidence and never erases (C-H3 style)
+            store.transition(provider_id, state, dimensions=dims)
+            discovered.append(
+                {
+                    "provider_id": provider_id,
+                    "resource": entry["provider"],
+                    "harness": harness_name,
+                    "state": state,
+                }
+            )
+    result = {
+        "task_id": task_id,
+        "discovered": True,
+        "office_executed": True,
+        "resources": discovered,
+        "harnesses": {
+            name: {
+                "discovery_status": manifest.get("discovery_status"),
+                "resource_count": len(manifest.get("resources") or []),
+            }
+            for name, manifest in sorted(manifests.items())
+        },
+        "probe_errors": probe_errors,
+        "note": (
+            "deterministic office-side discovery; no conversation content read,"
+            " no teams/channels created, no credential values"
+        ),
+    }
+    # office-executed local work: the authorized row leaves the queue through
+    # the standard organizational walk; no native execution (no remote_id, no
+    # uncertainty facet).
+    tasks.transition(task_id, "dispatched")
+    tasks.transition(task_id, "running")
+    tasks.attach(
+        task_id,
+        {
+            "discovery": {
+                "resources": [d["provider_id"] for d in discovered],
+                "harnesses": result["harnesses"],
+                "probe_errors": probe_errors,
+                "office_executed": True,
+                "checked_at": _now(),
+                "requested_by": requested_by,
+            },
+        },
+    )
+    tasks.transition(task_id, "completed")
+    _audit(
+        audit,
+        task_id,
+        json.dumps({"discovered": result["resources"], "outcome": "discovered"}),
+    )
+    return result
+
+
 @router.post("/api/v1/tasks/{task_id}/reconcile")
 async def reconcile_route(
     task_id: str, request: Request, _auth: str = Depends(require_auth)
