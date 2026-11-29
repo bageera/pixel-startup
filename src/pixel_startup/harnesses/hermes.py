@@ -8,6 +8,7 @@ return `supported: false` explicitly.
 
 import json
 import os
+import re
 from pathlib import Path
 
 UNSUPPORTED_OPERATIONS = (
@@ -81,6 +82,18 @@ class HermesHomeAdapter:
             for name, p in (gateway_file or {}).get("platforms", {}).items()
             if isinstance(p, dict) and p.get("state") == "connected"
         ]
+        # D7: the harness may claim per-platform available operations (e.g.
+        # mattermost: read_channels/send_message). Names/status only - the
+        # office records the AWARENESS; executing any operation stays a
+        # separately authorized act. Unlisted/invalid shapes contribute nothing.
+        _op_re = re.compile(r"^[a-z][a-z0-9_.]{0,63}$")
+        platform_operations = {
+            name: [
+                op for op in (p.get("operations") or []) if isinstance(op, str) and _op_re.match(op)
+            ]
+            for name, p in (gateway_file or {}).get("platforms", {}).items()
+            if isinstance(p, dict) and p.get("state") == "connected"
+        }
         return {
             "home": str(self.home),
             "online": gateway_running or bool(live_sessions),
@@ -90,6 +103,7 @@ class HermesHomeAdapter:
                 "active_agents": (gateway_file or {}).get("active_agents", 0),
             },
             "platforms": platforms,
+            "platform_operations": platform_operations,
             "sessions": live_sessions,
             "profiles": self.profiles(),
         }

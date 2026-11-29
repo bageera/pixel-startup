@@ -244,19 +244,24 @@ class ProviderLifecycleStore:
 _RESOURCE_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 
-def resources_facet(platforms: list[str] | None) -> list[dict[str, Any]]:
+def resources_facet(
+    platforms: list[str] | None, operations: dict[str, list[str]] | None = None
+) -> list[dict[str, Any]]:
     """D2: harness-reported existing-resource facet (owner §4) from connected
     platform names. Each entry is the harness's own claim that a service is
     configured; credential status, operations and suggested scope are unknown
     until the harness reports them - discovery invents nothing and carries no
-    values (raw credentials live harness-side only)."""
+    values (raw credentials live harness-side only). D7: harness-claimed
+    available operations ride as AWARENESS (names only, sanitized) — listing
+    an operation never authorizes executing it."""
+    op_map = operations or {}
     return [
         {
             "provider": name,
             "configuration": "present",
             "credential_status": "unknown",
             "verification": "unverified",
-            "operations": [],
+            "operations": sorted(op_map.get(name) or []),
             "suggested_scope": "unclassified",  # proposal until CHO reconciliation
             "office_authorization": "required",
         }
@@ -412,7 +417,7 @@ def hermes_manifest(adapter: Any) -> dict[str, Any]:
         "complete" if probe.get("gateway", {}).get("state") == "running" else "unavailable"
     )
     manifest["resources"] = (
-        resources_facet(probe.get("platforms"))
+        resources_facet(probe.get("platforms"), probe.get("platform_operations"))
         if manifest["discovery_status"] == "complete"
         else []
     )
