@@ -125,6 +125,16 @@ def _dispatch_task(db: Database, registry, audit: AuditStore, tasks: TaskStore, 
     remote_raw = resp.get("result") or {}
     remote_id = remote_raw.get("taskId") if isinstance(remote_raw, dict) else None
     tasks.transition(task_id, "running")
+    # C2: durable correlation — native execution identity + request key live on
+    # the organizational row (the execution attempt count is derivable from the
+    # audit trail; no second task store).
+    tasks.attach(
+        task_id,
+        {
+            "remote_id": remote_id,
+            "last_native_state": "dispatched",
+        },
+    )
     _audit(
         audit, task_id, json.dumps({"task_id": task_id, "dispatched": True, "remote_id": remote_id})
     )

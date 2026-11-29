@@ -308,7 +308,13 @@ TASK_TRANSITIONS: dict[str, set[str]] = {
     "authorized": {"dispatched", "blocked", "cancelled"},
     "dispatched": {"running", "blocked", "cancelled"},
     "running": {"completed", "failed", "blocked", "cancelled", "waiting"},
-    "waiting": {"running", "blocked", "cancelled"},
+    "waiting": {
+        "running",
+        "completed",
+        "failed",
+        "blocked",
+        "cancelled",
+    },  # C3: harness can complete/fail from waiting
     "completed": {"verified"},  # G23-3b: independent verification mark
     # G35-A R1: nonterminal blocked — infrastructure/prereq refusal. Recoverable
     # through the normal dispatch path (revalidation happens at the execute

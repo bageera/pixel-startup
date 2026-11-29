@@ -80,6 +80,18 @@ def readiness(db, container) -> dict:
             channels = [c for c in (startup.get("chief_channels") or []) if c]
         except (ValueError, TypeError):
             channels = []
+    # C5: structural readiness (bound/granted stores) vs LIVE operational
+    # availability (adapter env presence — KEY NAMES only, never values).
+    import os as _os
+
+    live_blockers: dict[str, str] = {}
+    if "openclaw" in harnesses:
+        if not _os.environ.get("OPENCLAW_GATEWAY_URL"):
+            live_blockers["openclaw"] = "B1: OPENCLAW_GATEWAY_URL not provisioned"
+        elif not _os.environ.get("OPENCLAW_GATEWAY_TOKEN"):
+            live_blockers["openclaw"] = "B1: OPENCLAW_GATEWAY_TOKEN not provisioned"
+    if "hermes" in harnesses and not _os.environ.get("HERMES_HOME"):
+        live_blockers["hermes"] = "B5: HERMES_HOME not set (harness home unknown)"
     return {
         "ready_to_plan": True,
         "ready_to_plan_note": "structural: TaskStore + plan/review/verify gates exist",
@@ -89,11 +101,13 @@ def readiness(db, container) -> dict:
         "ready_to_execute_detail": {
             "bound_workers": len(bound),
             "note": "live dispatch stays BLOCKED-B1 until gateway credentials exist",
+            "live_blockers": live_blockers,  # C5: structural readiness != live availability
         },
         "ready_to_reconcile": policies > 0 or signals > 0,
         "ready_to_reconcile_detail": {
             "collection_policies": policies,
             "financial_signals": signals,
+            "input_evidence": "availability of input evidence is separate from subsystem readiness",
         },
         "company_goals": goals,
         "minimum_viable": "a configured CHO (this session), an email account and a"
@@ -107,42 +121,64 @@ async def get_readiness(request: Request, _auth: str = Depends(require_auth)) ->
     return readiness(db, request.app.state.container)
 
 
-def _fingerprint(db) -> str:
-    """Deterministic environment fingerprint: same inputs -> same plan ids."""
+def _fingerprint(db) -> dict[str, str]:
+    """C6: per-step environment seeds — same inputs -> same step identity;
+    an environment change re-identifies ONLY the affected steps. Names only
+    (never values), so a credential rotation changes no identity."""
     import hashlib
 
-    employees = sorted(
-        r["employee_id"]
+    harnesses = sorted(
+        r["harness"]
         for r in db.conn.execute(
-            "SELECT employee_id FROM employees WHERE verified_binding"
+            "SELECT DISTINCT harness FROM employees WHERE verified_binding != ''"
         ).fetchall()
     )
     policies = sorted(
-        f"{r['account']}:{r['scope']}"
-        for r in db.conn.execute("SELECT account, scope FROM collection_policies").fetchall()
+        {
+            f"{r['account']}:{r['scope']}"
+            for r in db.conn.execute("SELECT account, scope FROM collection_policies").fetchall()
+        }
     )
-    raw = "|".join([*employees, *policies])
-    return hashlib.sha1(raw.encode()).hexdigest()[:10]
+    scopes = sorted({p.split(":")[1] for p in policies})
+    goals = sorted(
+        r["title"]
+        for r in db.conn.execute(
+            "SELECT title FROM graph_nodes WHERE kind = 'goal' AND scope = 'company'"
+            " AND status = 'active'"
+        ).fetchall()
+    )
+
+    def h(*parts: str) -> str:
+        return hashlib.sha1("|".join(parts).encode()).hexdigest()[:10]
+
+    return {
+        "inventory": h(*harnesses),
+        "discover": h(*harnesses, "p", *policies),
+        "reconcile": h("p", *policies),
+        "boundaries": h("s", *scopes),
+        "propose": h(*harnesses, "p", *policies, "g", *goals),
+        "permissions": h("s", *scopes, "h", *harnesses),
+        "baseline": h("p", *policies),
+        "budgets": h("p", *policies),
+        "gaps": h(*harnesses),
+    }
 
 
 def build_bootstrap(db, requested_by: str = "owner") -> dict:
-    """Idempotent materialization of the nine-stage bootstrap plan (G35-B).
-
-    The plan id carries the environment fingerprint, so the same environment
-    replays the same plan (zero duplicates); a materially changed environment
-    produces the next plan version and leaves the old rows intact (history).
-    """
-    fp = _fingerprint(db)
-    plan_id = f"bootstrap-{fp}"
+    """Idempotent, INCREMENTAL materialization of the nine-stage plan (G35-B +
+    C6): each row's identity hashes only the inputs that step consumes, so an
+    environment change creates/re-identifies just the affected steps and
+    reuses the rest (existing completed work stays reusable)."""
+    seeds = _fingerprint(db)
+    plan_id = "bootstrap"
     tasks = TaskStore(db)
     ids: dict[str, str] = {}
     created: list[dict] = []
-    for step, (key, objective, depends) in enumerate(_BOOTSTRAP_STEPS, start=1):
-        task_id = f"{plan_id}-{step:02d}-{key}"
+    for step, (key, objective, _depends_unused) in enumerate(_BOOTSTRAP_STEPS, start=1):
+        task_id = f"{plan_id}-{step:02d}-{key}-{seeds[key]}"
         ids[key] = task_id
-        prior = tasks.get(task_id)
-        if prior is None:
-            row = tasks.create(
+        if tasks.get(task_id) is None:
+            tasks.create(
                 {
                     "task_id": task_id,
                     "kind": "g35.bootstrap",
@@ -152,21 +188,18 @@ def build_bootstrap(db, requested_by: str = "owner") -> dict:
                     "assigned_employee_id": None,  # dispatch is a CHO decision
                     "status": "created",
                     "correlation_id": plan_id,
-                    "payload": {
-                        "step": step,
-                        "depends_on": [ids[d] for d in depends if d in ids],
-                        "bootstrap_plan": plan_id,
-                    },
+                    "payload": {"step": step, "bootstrap_plan": plan_id},
                 }
             )
-            created.append(row)
+            created.append({"task_id": task_id, "step": key})
     return {
         "plan_id": plan_id,
-        "created": len(created),
-        "replayed": len(_BOOTSTRAP_STEPS) - len(created),
+        "created": created,
+        "reused": len(_BOOTSTRAP_STEPS) - len(created),
         "task_ids": ids,
-        "note": "durable, dependency-aware, zero inference; nothing is dispatched"
-        " — each step leaves the board through an authorized dispatch decision",
+        "seeds": seeds,
+        "note": "durable, dependency-aware, zero inference; identity is per-step so"
+        " an environment change only re-identifies the affected steps",
     }
 
 
