@@ -271,12 +271,22 @@ def _config_revision(fields: list[tuple[str, bool]]) -> str:
     return hashlib.sha1(json.dumps(sorted(fields), separators=(",", ":")).encode()).hexdigest()[:10]
 
 
+def _nonsecret_revision(reported: Any) -> str | None:
+    """D3 boundary: an acceptable harness-reported change indicator is a short
+    LABEL (<=24 chars of [A-Za-z0-9._-]). Credential VALUES are typically long
+    opaque strings; anything past that must never ride into persisted evidence
+    verbatim — the revision derives from KEY NAME presence instead."""
+    if isinstance(reported, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,24}", reported):
+        return reported
+    return None
+
+
 def _harness_config_revision(harness_manifest: dict[str, Any]) -> str:
     # A harness may report its own nonsecret change indicator (D2 facet).
     # Otherwise the revision derives from required-configuration KEY NAMES
     # and presence only - never from values.
-    reported = harness_manifest.get("config_revision")
-    if isinstance(reported, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", reported):
+    reported = _nonsecret_revision(harness_manifest.get("config_revision"))
+    if reported:
         return reported
     fields = [
         (c["key"], bool(c.get("present")))
@@ -358,9 +368,9 @@ def openclaw_manifest(adapter: Any) -> dict[str, Any]:
             "freshness": "probed at negotiation time",
         },
     }
-    revision = probe.get("config_revision")
-    if isinstance(revision, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", revision):
-        manifest["config_revision"] = revision  # D0 C-H3: harness-reported, nonsecret
+    revision = _nonsecret_revision(probe.get("config_revision"))
+    if revision:
+        manifest["config_revision"] = revision  # D0 C-H3: harness-reported, nonsecret label
     return manifest
 
 
@@ -406,9 +416,9 @@ def hermes_manifest(adapter: Any) -> dict[str, Any]:
         if manifest["discovery_status"] == "complete"
         else []
     )
-    revision = probe.get("config_revision")
-    if isinstance(revision, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", revision):
-        manifest["config_revision"] = revision  # D0 C-H3: harness-reported, nonsecret
+    revision = _nonsecret_revision(probe.get("config_revision"))
+    if revision:
+        manifest["config_revision"] = revision  # D0 C-H3: harness-reported, nonsecret label
     return manifest
 
 
