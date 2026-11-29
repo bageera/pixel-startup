@@ -10,6 +10,7 @@ side-effecting dispatch of the same task.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
@@ -69,6 +70,21 @@ async def org_queue(request: Request, _auth: str = Depends(require_auth)) -> Any
 
 
 _BOOTSTRAP_DISCOVER_STEP = 2
+
+
+def _facts_digest(entry: dict[str, Any]) -> str:
+    """D6/G35-M: canonical nonsecret fact set of one resource claim. Same
+    facts -> same digest -> the stored record is REUSED untouched (no
+    redundant evidence refresh, no duplicate analysis on re-discovery)."""
+    facts = [
+        f"provider:{entry.get('provider')}",
+        f"config:{entry.get('configuration')}",
+        f"credential:{entry.get('credential_status')}",
+        f"scope:{entry.get('suggested_scope')}",
+        f"authorization:{entry.get('office_authorization')}",
+        f"ops:{','.join(sorted(entry.get('operations') or []))}",
+    ]
+    return hashlib.sha1(json.dumps(facts).encode()).hexdigest()[:10]
 
 
 @router.post("/api/v1/org/discover")
@@ -163,7 +179,7 @@ def discover_resources(
         "authorization",
         "credential_availability",
     )
-    discovered: list[dict[str, str]] = []
+    discovered: list[dict[str, Any]] = []
     for harness_name, manifest in sorted(manifests.items()):
         for entry in manifest.get("resources") or []:
             provider_id = f"g35d.{harness_name}.{entry['provider']}"
@@ -183,15 +199,23 @@ def discover_resources(
                 "operations_reported": entry["operations"],
             }
             store.create(provider_id, scope="company")
+            prev = store.get(provider_id)
+            digest = _facts_digest(entry)
             state = derive_lifecycle({k: dims[k] for k in dimension_keys})
-            # same-state repeat merges evidence and never erases (C-H3 style)
-            store.transition(provider_id, state, dimensions=dims)
+            dims["facts_hash"] = digest
+            # D6/G35-M incremental guarantee: an UNCHANGED census reuses the
+            # stored record touch-for-touch — no evidence refresh, no duplicate
+            # analysis; only a genuinely changed or new claim writes (merge).
+            unchanged = prev is not None and prev["dimensions"].get("facts_hash") == digest
+            if not unchanged:
+                store.transition(provider_id, state, dimensions=dims)
             discovered.append(
                 {
                     "provider_id": provider_id,
                     "resource": entry["provider"],
                     "harness": harness_name,
                     "state": state,
+                    "unchanged": unchanged,
                 }
             )
     result = {

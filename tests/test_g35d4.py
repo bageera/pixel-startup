@@ -204,13 +204,15 @@ def test_discovery_is_idempotent_and_merges_evidence(tmp_path):
             "/api/v1/org/discover", headers=auth, json={"task_id": "bootstrap-02b-discover-y"}
         ).json()
         assert r2["discovered"] is True
+        # D6/G35-M: the unchanged census is REUSED, not re-analyzed
+        assert [x["unchanged"] for x in r2["resources"]] == [True]
         store = ProviderLifecycleStore(db)
         assert [p["provider_id"] for p in store.all() if p["provider_id"].startswith("g35d.")] == [
             "g35d.hermes.mattermost"
         ]
         rec = store.get("g35d.hermes.mattermost")
         assert rec is not None and rec["state"] == "discovered"
-        assert rec["dimensions"]["checked_at"]  # evidence refreshed, row merged
+        assert rec["dimensions"]["checked_at"]  # original evidence retained (D6 reuse)
 
 
 def test_probe_failures_stay_honest_never_fabricated(tmp_path):
