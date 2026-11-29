@@ -60,11 +60,15 @@ budget models, scene integration) recorded below as §A inventory.**
 
 ## G34 gate status vs memo (A–P)
 
-- A — census/reconciliation: IN PROGRESS (this section).
-- B — provider requirement catalog: NOT STARTED.
-- C — bidirectional negotiation: NOT STARTED (envelope partial).
-- D — provider lifecycle (10 states, 7 dimensions, restart-durable): NOT
-  STARTED (provider_records table exists as substrate).
+- A — census/reconciliation: DONE (this section, evided causes; v1.5.0..tip reconciled).
+- B — provider requirement catalog: SHIPPED (catalog.py, CATALOG_VERSION=1, 8
+  families; no values, names only; entries never qualify providers).
+- C — bidirectional negotiation: SHIPPED (harness manifests probed per call;
+  requirement manifest; 9-state results; repeat-safe persistence; envelope at
+  the execute route with credential-ref NAME validation + expiration).
+- D — provider lifecycle: SHIPPED (10 states x 7 tri-state dimensions,
+  legality graph + shortest-path walker, evidence-merge, restart-durable via
+  migration 8; GET /api/v1/providers).
 - E — live email verification via harness: BLOCKED pending OpenClaw
   gateway credentials (B1); owner-path demo verification exists.
 - F — CHO move-in experience: PARTIAL (G33 office-of-requirement +
