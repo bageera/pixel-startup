@@ -237,6 +237,34 @@ class ProviderLifecycleStore:
         return state
 
 
+# D2 resource facet: harness-reported provider identifiers are service names
+# in lowercase snake_case exactly like the platform names they derive from -
+# anything key/value shaped (a credential key name, a secret string) is not a
+# service name and is refused instead of surfaced.
+_RESOURCE_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+
+
+def resources_facet(platforms: list[str] | None) -> list[dict[str, Any]]:
+    """D2: harness-reported existing-resource facet (owner §4) from connected
+    platform names. Each entry is the harness's own claim that a service is
+    configured; credential status, operations and suggested scope are unknown
+    until the harness reports them - discovery invents nothing and carries no
+    values (raw credentials live harness-side only)."""
+    return [
+        {
+            "provider": name,
+            "configuration": "present",
+            "credential_status": "unknown",
+            "verification": "unverified",
+            "operations": [],
+            "suggested_scope": "unclassified",  # proposal until CHO reconciliation
+            "office_authorization": "required",
+        }
+        for name in (platforms or [])
+        if isinstance(name, str) and _RESOURCE_NAME.match(name)
+    ]
+
+
 def _config_revision(fields: list[tuple[str, bool]]) -> str:
     """D0 C-H3: nonsecret configuration revision = sha1 over sorted
     (ENV KEY NAME, presence) pairs. Never hashes or carries values."""
@@ -320,6 +348,11 @@ def openclaw_manifest(adapter: Any) -> dict[str, Any]:
             },
         ],
         "verification_support": "gateway health probe + single-turn echo",
+        # D2 resource facets: the gateway's documented HTTP surface lists models
+        # only; integrations/credentials are discoverable by the harness itself
+        # (live legs) - nothing is reported or invented here.
+        "discovery_status": "not_reported",
+        "resources": [],
         "evidence_and_freshness": {
             "probe": {k: probe.get(k) for k in ("state", "error")},
             "freshness": "probed at negotiation time",
@@ -360,6 +393,19 @@ def hermes_manifest(adapter: Any) -> dict[str, Any]:
             "freshness": "probed at negotiation time",
         },
     }
+    # D2: harness-reported existing resources = connected gateway platforms.
+    # Claims are trusted only while the gateway state is readable AND running -
+    # gateway_state.json persists after death, so a stopped gateway's stale
+    # platform claims must not read as fresh evidence. Offline stays honestly
+    # unavailable rather than presenting a (possibly stale) census.
+    manifest["discovery_status"] = (
+        "complete" if probe.get("gateway", {}).get("state") == "running" else "unavailable"
+    )
+    manifest["resources"] = (
+        resources_facet(probe.get("platforms"))
+        if manifest["discovery_status"] == "complete"
+        else []
+    )
     revision = probe.get("config_revision")
     if isinstance(revision, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", revision):
         manifest["config_revision"] = revision  # D0 C-H3: harness-reported, nonsecret
