@@ -1,0 +1,99 @@
+# G34 — Operational Move-In Gauntlet (2026-11-28)
+
+Work-order memo received in conversation (bidirectional provider negotiation,
+evidence gathering, budget awareness, organizational focus). Registration and
+delta check against the live tree; measured outcomes land here as phases run.
+
+Release baseline: **not v1.5.0** — the memo's baseline predates G36 (v1.6.0,
+dcdb601) and this week's chat/HUD/mail increments (tip be62797). All census
+below is against tip; ledger reconciliation vs v1.5.0 happens in §A.
+
+## Phase-1 delta check (A–C) as of registration
+
+| Area | Memo requires | Tree state |
+|---|---|---|
+| A census | Move-in condition reproduced + cause evidenced | §A below — reproduced live, cause evidenced, NOT assumed |
+| A census | v1.5.0 reconciliation | Tip is 1.6.0+; ledger covers G31/G32/G33/G36 + 2026-11 chat/mail work |
+| B catalog | Versioned provider requirement catalog (per-family prerequisites) | ABSENT — no catalog file/module; only per-provider env contract in email_read.py + comms adapters |
+| C negotiation | Capability manifest (harness→office) | PARTIAL: G23 federation manifest ships one-way (GET /api/v1/federation/manifest, POST events); no per-provider availability/verification fields |
+| C negotiation | Organizational requirement manifest (office→harness) | ABSENT |
+| C negotiation | Negotiation result states (9 states) + execution envelope | PARTIAL: execution envelope exists (G36-4 executor, request_key idempotent, approval reference, audited); result-state vocabulary is two-valued (dispatched/not), not the 9-state contract |
+
+## §A — Move-in condition reconciliation (evidenced, sanitized)
+
+Memo scenario: "Charon appears online; OpenClaw gateway info empty; platforms
+empty; email reported configured by owner; no tracked verification task."
+
+Reproduced against the live stack (2026-11-28, container restarted from tip):
+
+1. **OpenClaw gateway info empty — cause evidenced.** `.env` census (names
+   only): no `OPENCLAW_*` keys exist on this host. G36-4 shipped gateway
+   discovery + audit `deleg.task.*` rows consistently recording
+   `outcome=deny/gateway offline`; every dispatch path (executor and chief
+   OFFER loop) answers honestly without inventing gateway data. Cause:
+   owner-controlled credentials not yet provisioned (B1 of the openclaw
+   blockers), not an incomplete/discovery/auth bug.
+2. **Platforms empty — cause evidenced.** Comms adapters (G13) read
+   `configured` from the adapters themselves: office chat is inherent and
+   live; mattermost has no credentials on this host → reported
+   "configured=no, not configured". Cause: missing creds; not probe failure.
+3. **Email "reported configured" — superseded by this week's work.** The
+   memo's premise (owner report, nothing verified) is older than the tree:
+   the office now has a live demo mailbox (`pixel-mail` GreenMail sidecar,
+   10 accounts, seeded mail), the adapter reads it over real IMAP,
+   `GET /api/v1/email/check` answers live, and chief-mode context carries a
+  MAIL block. **However**: verification ran through the OWNER path (owner
+   session routes), not through harness (Charon/OpenClaw) execution — the
+   harness path stays pending on the gateway blocker. Honest status for the
+   memo's E08: PASS for the demo provider via owner path; harness-path
+   verification PENDING (B1).
+4. **No tracked verification task — reconciled.** True in the memo's era
+   (2026-11-23 rows all cancelled, zero execute-route hits — evidenced in
+   the 2026-11-28 chat-dispatch census). Now fixed: the chief OFFER →
+   Approve & dispatch loop creates the task row BEFORE dispatch, so any
+   asked-for verification work lands on the board and is trackable. The
+   missing piece is the harness-side execution, not the tracking.
+
+**G34-A status: reproduction + cause evidence complete; full A PASS still
+needs the formal inventory sweep items (credential-reference mechanisms,
+budget models, scene integration) recorded below as §A inventory.**
+
+## G34 gate status vs memo (A–P)
+
+- A — census/reconciliation: IN PROGRESS (this section).
+- B — provider requirement catalog: NOT STARTED.
+- C — bidirectional negotiation: NOT STARTED (envelope partial).
+- D — provider lifecycle (10 states, 7 dimensions, restart-durable): NOT
+  STARTED (provider_records table exists as substrate).
+- E — live email verification via harness: BLOCKED pending OpenClaw
+  gateway credentials (B1); owner-path demo verification exists.
+- F — CHO move-in experience: PARTIAL (G33 office-of-requirement +
+  operating modes; needs move-in flow wiring).
+- G — authorized evidence gathering: PARTIAL (read-only email.check +
+  bounded lists; no collection policy/checkpoints/dedup).
+- H — financial signal extraction: NOT STARTED.
+- I — financial reconciliation: NOT STARTED.
+- J — company budget view: NOT STARTED.
+- K — household budget view: NOT STARTED (household authorization model
+  undefined on this host).
+- L — organizational focus engine: NOT STARTED (G31 models as substrate).
+- M — delegation/execution closure: PARTIAL (G36-4 dispatch loop + OFFER;
+  safe initial examples map directly).
+- N — living office integration: PARTIAL (scene manifest, budgets absent).
+- O — economic discipline: PARTIAL (budget fields + honest unknown costs;
+  no measured end-to-end cost report).
+- P — security/adversarial gauntlet: NOT STARTED.
+
+## Blockers to live qualification (owner-controlled, per blocker register)
+
+1. **B1** OpenClaw gateway URL + token (harness-path verification, E).
+2. Real mailbox host + per-account credentials (swap `EMAIL_IMAP_HOST`
+   demo → real; one env change end).
+3. Household scope authorization decision before any G34-K work.
+
+## Sequence
+
+Phase 1 next: G34-B catalog (small, no inference) then G34-C negotiation on
+top of the G23 manifest. No automatic background inference at any point;
+qualification through the demo provider is labeled demo, never "live
+integration success".
