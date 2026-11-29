@@ -237,9 +237,9 @@ MIGRATIONS: dict[int, list[str]] = {
             created_at TEXT NOT NULL
         )""",
     ],
-    # G34-G: authorized evidence gathering — collection policies + collected
-    # records (metadata only: id/subject/from; untrusted content never stored).
     9: [
+        # G34-G: authorized evidence gathering — collection policies + collected
+        # records (metadata only: id/subject/from; untrusted content never stored).
         """CREATE TABLE IF NOT EXISTS collection_policies (
             policy_id TEXT PRIMARY KEY,
             account TEXT NOT NULL,
@@ -259,6 +259,32 @@ MIGRATIONS: dict[int, list[str]] = {
             from_addr TEXT NOT NULL DEFAULT '',
             collected_at TEXT NOT NULL,
             PRIMARY KEY (account, message_id)
+        )""",
+    ],
+    # G34-H/I: financial signals. amount/currency/due/recurrence stay NULL when
+    # unknown — never invented (memo §10). The PK is a hash of the dedup key, so
+    # a duplicate reminder for the same obligation cannot create a second row.
+    10: [
+        """CREATE TABLE IF NOT EXISTS financial_signals (
+            signal_id TEXT PRIMARY KEY,
+            scope TEXT NOT NULL DEFAULT 'company' CHECK (scope IN ('company','household')),
+            kind TEXT NOT NULL,
+            source_refs TEXT NOT NULL DEFAULT '[]',
+            counterparty TEXT NOT NULL DEFAULT '',
+            amount_cents INTEGER,
+            currency TEXT,
+            relevant_date TEXT,
+            due_date TEXT,
+            recurrence TEXT,
+            category TEXT,
+            confidence REAL NOT NULL DEFAULT 0,
+            verification TEXT NOT NULL DEFAULT 'unverified' CHECK (verification IN
+                ('unverified','confirmed_obligation','confirmed_payment','conflicting','superseded')),
+            record_ref TEXT,
+            amount_basis TEXT NOT NULL DEFAULT 'reported',
+            dedup_key TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
         )""",
     ],
 }

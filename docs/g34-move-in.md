@@ -84,11 +84,30 @@ budget models, scene integration) recorded below as §A inventory.**
   collected 10, repeat run new=0 duplicates=10, zero inference. Household
   policies require explicit household_authorized confirmation and never
   enter the company view (scope-filtered move-in).
-- H — financial signal extraction: NOT STARTED.
-- I — financial reconciliation: NOT STARTED.
-- J — company budget view: NOT STARTED.
-- K — household budget view: NOT STARTED (household authorization model
-  undefined on this host).
+- H — financial signal extraction: SHIPPED — deterministic extraction over
+  collected message metadata (capabilities/financial.py; no mailbox access,
+  no inference): kind detection, conservative amount regex (ambiguous
+  subjects stay unpriced), counterparty from the collected from-address;
+  unknown amount/currency/due/recurrence stay NULL, never invented; signal
+  identity = hash of the dedup key, so a duplicate reminder merges into one
+  obligation (source_refs evidence merges). Live: created=2 merged=2
+  skipped=6 over 10 demo records; invoice $482.90 reported with
+  confidence 0.9.
+- I — financial reconciliation: SHIPPED — evidence states
+  (unverified/confirmed_obligation/confirmed_payment/conflicting/superseded);
+  CHO explicit confirm is the only authoritative source on this host
+  (POST /api/v1/finance/signals/<id>/confirm); same-counterparty amount
+  disagreements surface as conflicts, never auto-resolved; email-derived
+  signals never posted as accounting transactions.
+- J — company budget view: SHIPPED — GET /api/v1/finance/company-budget:
+  priced obligations/recurring/confirmed payments with per-signal traceability,
+  cash unknown (runway explicitly not calculated), receivables empty, coverage
+  report naming missing authoritative sources (Odoo/Paperless) and unpriced
+  signals; mailbox-derived expenses labeled NOT a complete budget.
+- K — household budget view: BLOCKED — household authorization model
+  undefined on this host (owner decision pending). Extraction/reconciliation
+  scope plumbing accepts 'household' behind explicit authorization when the
+  decision lands.
 - L — organizational focus engine: NOT STARTED (G31 models as substrate).
 - M — delegation/execution closure: PARTIAL (G36-4 dispatch loop + OFFER;
   safe initial examples map directly).
@@ -110,3 +129,12 @@ Phase 1 next: G34-B catalog (small, no inference) then G34-C negotiation on
 top of the G23 manifest. No automatic background inference at any point;
 qualification through the demo provider is labeled demo, never "live
 integration success".
+
+## Phase status
+
+- Phase 1 (A–D): SHIPPED (v1.7.0, edb3d42).
+- Phase 2 (E–G): SHIPPED except the E harness-dispatch leg (BLOCKED-B1) —
+  0188cd2.
+- Phase 3 (H–K): SHIPPED except K (household authorization decision pending) —
+  see gate table above.
+- Phase 4 (L–N) and Phase 5 (O–P): next.
