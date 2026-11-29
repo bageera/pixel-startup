@@ -24,6 +24,7 @@ _ENTRY_KEYS = {
     "operations",
     "suggested_scope",
     "instance",  # E2: harness-claimed identity discriminator (may be None)
+    "capabilities",  # E5: per-capability maturity claims (may be empty)
     "office_authorization",
 }
 
@@ -46,6 +47,7 @@ def _entry(name: str) -> dict:
         "operations": [],
         "suggested_scope": "unclassified",
         "instance": None,  # E2: no instance claimed by fixtures
+        "capabilities": {},  # E5: no capability states claimed by fixtures
         "office_authorization": "required",
     }
 

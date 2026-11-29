@@ -84,6 +84,7 @@ def _facts_digest(entry: dict[str, Any]) -> str:
         f"instance:{entry.get('instance')}",  # E2: identity evidence
         f"authorization:{entry.get('office_authorization')}",
         f"ops:{','.join(sorted(entry.get('operations') or []))}",
+        "caps:" + json.dumps(dict(sorted((entry.get("capabilities") or {}).items()))),  # E5
     ]
     return hashlib.sha1(json.dumps(facts).encode()).hexdigest()[:10]
 
@@ -208,6 +209,9 @@ def discover_resources(
                 "office_authorization": entry["office_authorization"],
                 "credential_status_reported": entry["credential_status"],
                 "operations_reported": entry["operations"],
+                # E5: harness-reported per-capability maturity (independent
+                # states; e.g. api available while smtp unknown)
+                "capabilities_reported": dict(sorted((entry.get("capabilities") or {}).items())),
             }
             store.create(provider_id, scope="company")
             prev = store.get(provider_id)

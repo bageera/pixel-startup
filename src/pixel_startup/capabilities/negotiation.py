@@ -249,6 +249,7 @@ def resources_facet(
     operations: dict[str, list[str]] | None = None,
     scope_suggestions: dict[str, str] | None = None,
     instances: dict[str, str] | None = None,
+    capabilities: dict[str, dict[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """D2: harness-reported existing-resource facet (owner §4) from connected
     platform names. Each entry is the harness's own claim that a service is
@@ -262,6 +263,7 @@ def resources_facet(
     op_map = operations or {}
     scope_map = scope_suggestions or {}
     instance_map = instances or {}
+    caps_map = capabilities or {}
     return [
         {
             "provider": name,
@@ -273,6 +275,8 @@ def resources_facet(
             # E2: harness-claimed instance discriminator (evidence; None =
             # unclaimed). Records are never merged on provider name alone.
             "instance": instance_map.get(name),
+            # E5: per-capability maturity claims (independent states)
+            "capabilities": dict(sorted((caps_map.get(name) or {}).items())),
             "office_authorization": "required",
         }
         for name in (platforms or [])
@@ -432,6 +436,7 @@ def hermes_manifest(adapter: Any) -> dict[str, Any]:
             probe.get("platform_operations"),
             probe.get("platform_scope_suggestions"),
             probe.get("platform_instances"),
+            probe.get("platform_capabilities"),
         )
         if manifest["discovery_status"] == "complete"
         else []

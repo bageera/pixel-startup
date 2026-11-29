@@ -117,6 +117,24 @@ class HermesHomeAdapter:
             and isinstance(p.get("instance"), str)
             and re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", p["instance"])
         }
+        # E5: a harness may report PER-CAPABILITY maturity within one service
+        # (e.g. OpenProject: api available, smtp unknown, notifications
+        # unverified). Independent states - a missing capability never
+        # downgrades the working ones. Only the fixed enum passes.
+        _CAPS = ("available", "missing", "unknown", "unverified")
+        platform_capabilities = {
+            name: {
+                c: s
+                for c, s in (p.get("capabilities") or {}).items()
+                if isinstance(c, str) and re.fullmatch(r"[a-z][a-z0-9_.]{0,63}", c) and s in _CAPS
+            }
+            for name, p in (gateway_file or {}).get("platforms", {}).items()
+            if (
+                isinstance(p, dict)
+                and p.get("state") == "connected"
+                and isinstance(p.get("capabilities"), dict)
+            )
+        }
         return {
             "home": str(self.home),
             "online": gateway_running or bool(live_sessions),
@@ -129,6 +147,7 @@ class HermesHomeAdapter:
             "platform_operations": platform_operations,
             "platform_scope_suggestions": platform_scope_suggestions,
             "platform_instances": platform_instances,
+            "platform_capabilities": platform_capabilities,
             "sessions": live_sessions,
             "profiles": self.profiles(),
         }
