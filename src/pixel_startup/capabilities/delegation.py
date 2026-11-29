@@ -61,16 +61,23 @@ def _audit(audit: AuditStore, task_id: str, detail: str, outcome: str = "info") 
 
 def _dispatch_task(db: Database, registry, audit: AuditStore, tasks: TaskStore, row: dict) -> dict:
     """Shared dispatch of an authorized task (G23-3a: used by both agent and
-    owner-approved plan paths). Cancel-and-audit on every non-dispatch result."""
+    owner-approved plan paths). G35-A R1: honest refusals land the row in the
+    nonterminal `blocked` state with the blocker in its payload (auditted);
+    `cancelled` stays reserved for intentional CHO cancellation."""
     task_id = row["task_id"]
     harness = _harness_of(db, row)
     provider = HARNESS_PROVIDER.get(harness)
     reg = registry.get(provider) if provider else None
     if reg is None:
-        tasks.transition(task_id, "cancelled")
+        tasks.attach(
+            task_id,
+            {"blocker": "B1", "blocked_reason": f"no harness provider for '{harness}'"},
+            new_status="blocked",
+        )
         result = {
             "task_id": task_id,
             "dispatched": False,
+            "status": "blocked",
             "reason": f"no harness provider for '{harness}'",
             "blocker": "B1",
         }
@@ -91,20 +98,29 @@ def _dispatch_task(db: Database, registry, audit: AuditStore, tasks: TaskStore, 
         else {"supported": False, "reason": "no handler"}
     )
     if not resp.get("supported"):
-        tasks.transition(task_id, "cancelled")
+        blocker = "B5" if harness == "hermes" else "B1"
+        tasks.attach(
+            task_id,
+            {
+                "blocker": blocker,
+                "blocked_reason": resp.get("reason", "harness does not support task.submit"),
+            },
+            new_status="blocked",
+        )
         result = {
             "task_id": task_id,
             "dispatched": False,
+            "status": "blocked",
             "reason": resp.get("reason", "harness does not support task.submit"),
             # B1 = openclaw connectivity (gateway offline); dispatch itself now
             # executes through the /v1/chat/completions surface when online.
-            "blocker": "B5" if harness == "hermes" else "B1",
+            "blocker": blocker,
         }
         _audit(audit, task_id, json.dumps(result), "deny")
         return result
     fresh = tasks.get(task_id)
-    if fresh is not None and fresh["status"] in ("created", "planning"):
-        tasks.transition(task_id, "authorized")  # entry-state aware (fresh / plan paths)
+    if fresh is not None and fresh["status"] in ("created", "planning", "blocked"):
+        tasks.transition(task_id, "authorized")  # entry-state aware (fresh / plan / recovery)
     tasks.transition(task_id, "dispatched")
     remote_raw = resp.get("result") or {}
     remote_id = remote_raw.get("taskId") if isinstance(remote_raw, dict) else None
@@ -135,8 +151,17 @@ def make_delegation_adapter(db: Database, registry, audit: AuditStore):
         task_id = _make_task_id(correlation_id, target_id, objective)
         tasks = TaskStore(db)
         existing = tasks.get(task_id)  # duplicate suppression by deterministic id
-        if existing is not None and existing["status"] not in ("cancelled", "failed"):
+        if existing is not None and existing["status"] in ("cancelled", "failed", "verified"):
+            # terminal: never retried (intentional cancellation, harness failure
+            # or verified completion — G35-A R4)
             return {**existing, "replayed": True, "dispatched": None}
+        if existing is not None and existing["status"] != "blocked":
+            # in-flight already (created/planning/authorized/dispatched/...):
+            # replay without re-dispatch
+            return {**existing, "replayed": True, "dispatched": None}
+        # status None (new) or blocked: fall through — a blocked row is retried
+        # through this same authorized path; the execute pipeline revalidates
+        # capability and binding on every call before reaching this adapter.
 
         # 1. persist BEFORE any dispatch
         _ = tasks.create(

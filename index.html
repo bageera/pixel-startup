@@ -1659,10 +1659,22 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
                 if (res.ok) {
                     const r = body.result || body;
                     offerDiv.remove();
+                    // G35-A R3: the board (office/state) exposes this row in
+                    // tasks.organizational — claim only what is projected.
+                    const stateWord = r.dispatched
+                        ? 'Dispatched'
+                        : (r.status === 'blocked'
+                            ? 'Blocked'
+                            : 'Not dispatched');
+                    const boardNote = r.task_id
+                        ? (r.dispatched
+                            ? ' (running on the board)'
+                            : ' (on the board under blocked — it will resume or be cancelled by you)')
+                        : '';
                     addChatMessage('System',
-                        (r.dispatched ? 'Dispatched' : 'Not dispatched') + ': ' + objective +
+                        stateWord + ': ' + objective +
                         (r.reason ? ' - ' + r.reason : '') +
-                        (r.task_id ? ' (task row is on the board for tracking)' : ''),
+                        (r.blocker ? ' [' + r.blocker + ']' : '') + boardNote,
                         'ai');
                 } else {
                     const err = (body.error || {}).message || body.detail || 'refused';

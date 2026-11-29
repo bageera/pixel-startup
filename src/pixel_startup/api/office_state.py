@@ -7,6 +7,7 @@ Status provenance is explicit: `observed` (live adapter poll) vs `registry`
 (SQLite snapshot) — never merged.
 """
 
+import json
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -186,6 +187,30 @@ async def office_state(request: Request) -> dict:
             _TASK_ACTIVE,
         ).fetchall()
     ]
+    # G35-A R2: outstanding ORGANIZATIONAL work (created/authorized/planning or
+    # blocked) — visible before dispatch, including blocked tasks with their
+    # blocker and reason. `active` keeps its dispatched/running/waiting
+    # semantics so worker activity stays accurate.
+    organizational_tasks = [
+        {
+            "task_id": r["task_id"],
+            "kind": r["kind"],
+            "status": r["status"],
+            "employee_id": r["assigned_employee_id"],
+            "updated_at": r["updated_at"],
+            "objective": (r["objective"] or "")[:160],
+            "blocker": r["blocker"],
+            "blocked_reason": r["blocked_reason"],
+        }
+        for r in db.conn.execute(
+            "SELECT t.task_id, t.kind, t.status, t.assigned_employee_id, t.updated_at,"
+            " t.objective, json_extract(t.payload, '$.blocker') AS blocker,"
+            " json_extract(t.payload, '$.blocked_reason') AS blocked_reason"
+            " FROM tasks t"
+            " WHERE t.status IN ('created', 'authorized', 'planning', 'blocked')"
+            " ORDER BY t.updated_at DESC LIMIT 10"
+        ).fetchall()
+    ]
     pending_approvals = int(
         db.conn.execute("SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'").fetchone()[
             "n"
@@ -218,7 +243,11 @@ async def office_state(request: Request) -> dict:
     return {
         "employees": employees,
         "observations": _observations(container),
-        "tasks": {"counts": task_counts, "active": active_tasks},
+        "tasks": {
+            "counts": task_counts,
+            "active": active_tasks,
+            "organizational": organizational_tasks,
+        },
         "approvals": {
             "pending_tasks": pending_approvals,
             "pending_capabilities": pending_capability_approvals,
@@ -227,3 +256,38 @@ async def office_state(request: Request) -> dict:
         "activity": activity,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
     }
+
+
+@router.get("/api/v1/tasks/reconcile-candidates")
+async def reconcile_candidates(request: Request, _auth: str = Depends(require_auth)) -> list:
+    """G35-A R4: cancelled tasks whose last delegation audit is a BLOCKER deny
+    (B1/B5) — reliably identifiable through durable audit evidence. Read-only
+    inspection; reopening any of them stays a per-task CHO decision (no bulk
+    reopen is offered or performed)."""
+    db: Database = request.app.state.container.providers["db"]
+    out: list[dict] = []
+    for r in db.conn.execute(
+        "SELECT t.task_id, t.status, t.objective, t.updated_at FROM tasks t"
+        " WHERE t.status = 'cancelled' ORDER BY t.updated_at DESC LIMIT 50"
+    ).fetchall():
+        last = db.conn.execute(
+            "SELECT outcome, detail FROM audit_events WHERE detail LIKE ?"
+            " AND outcome = 'deny' ORDER BY occurred_at DESC, event_id DESC LIMIT 1",
+            (f'%"{r["task_id"]}"%',),
+        ).fetchone()
+        if last is None or "blocker" not in (last["detail"] or ""):
+            continue  # no durable blocker evidence -> intentionally cancelled
+        try:
+            detail = json.loads(last["detail"])
+        except (json.JSONDecodeError, ValueError):
+            continue
+        out.append(
+            {
+                "task_id": r["task_id"],
+                "objective": (r["objective"] or "")[:160],
+                "cancelled_at": r["updated_at"],
+                "blocker": detail.get("blocker"),
+                "blocked_reason": detail.get("reason"),
+            }
+        )
+    return out

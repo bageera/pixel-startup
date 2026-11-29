@@ -157,16 +157,22 @@ def test_owner_dispatch_and_result_delivery(tmp_path) -> None:
     assert outcome_rows
 
 
-def test_charon_openclaw_honestly_cancelled_b1(tmp_path) -> None:
+def test_charon_openclaw_honestly_blocked_b1(tmp_path) -> None:
+    # G35-A R1: an infrastructure refusal is durable NONTERMINAL 'blocked' with
+    # the blocker in the payload — persisted truth, not a fabricated ack. The
+    # old 'cancelled' behavior erased blocked work from the board.
     db = Database(tmp_path / "o2.sqlite3")
     db.migrate()
     binding = _provision(db, "employee.charon", "openclaw")
     result = _executor(db, _registry()).execute(_req(binding, "employee.charon"))
     assert result["dispatched"] is False and result["blocker"] == "B1"
-    status = db.conn.execute(
-        "SELECT status FROM tasks WHERE task_id = ?", (result["task_id"],)
-    ).fetchone()["status"]
-    assert status == "cancelled"  # persisted truth, not a fabricated ack
+    row = db.conn.execute(
+        "SELECT status, payload FROM tasks WHERE task_id = ?", (result["task_id"],)
+    ).fetchone()
+    assert row["status"] == "blocked" and "B1" in (row["payload"] or "")
+    from pixel_startup.persistence.db import TASK_TRANSITIONS
+
+    assert "authorized" in TASK_TRANSITIONS["blocked"]  # recovery path exists
 
 
 def test_unsupported_hermes_cancelled_b5(tmp_path) -> None:

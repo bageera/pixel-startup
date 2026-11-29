@@ -926,8 +926,12 @@ if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (na
                 const counts = t.counts || {};
                 const active = (t.active || []).slice(0, 5)
                     .map(t => `${t.task_id}:${t.status}${t.employee_id ? '→' + t.employee_id : ''}`);
+                // G35-A R2: outstanding organizational work (incl. blocked, with reason)
+                const org = (t.organizational || []).slice(0, 5)
+                    .map(t => `${t.task_id}:${t.status}${t.blocker ? ' (' + t.blocker + ')' : ''}`);
                 strip.innerHTML = `tasks: ` +
                     Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(' · ') +
+                    (org.length ? ` <span style="color:var(--warn,#c8a24a);">| ${org.join(' · ')}</span>` : '') +
                     (active.length ? ` <span style="color:var(--text-dim);">| ${active.join(' · ')}</span>` : '');
                 if (targetSel) {
                     const cur = targetSel.value;

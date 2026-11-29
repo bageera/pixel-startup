@@ -303,13 +303,19 @@ EMPLOYEE_LIFECYCLE_TRANSITIONS: dict[str, set[str]] = {
 }
 
 TASK_TRANSITIONS: dict[str, set[str]] = {
-    "created": {"authorized", "planning", "cancelled"},
-    "planning": {"authorized", "cancelled"},  # G23-3a: plan-then-review gate
-    "authorized": {"dispatched", "cancelled"},
-    "dispatched": {"running", "cancelled"},
-    "running": {"completed", "failed", "cancelled", "waiting"},
-    "waiting": {"running", "cancelled"},
+    "created": {"authorized", "planning", "blocked", "cancelled"},
+    "planning": {"authorized", "blocked", "cancelled"},  # G23-3a plan gate
+    "authorized": {"dispatched", "blocked", "cancelled"},
+    "dispatched": {"running", "blocked", "cancelled"},
+    "running": {"completed", "failed", "blocked", "cancelled", "waiting"},
+    "waiting": {"running", "blocked", "cancelled"},
     "completed": {"verified"},  # G23-3b: independent verification mark
+    # G35-A R1: nonterminal blocked — infrastructure/prereq refusal. Recoverable
+    # through the normal dispatch path (revalidation happens at the execute
+    # boundary every time); distinct from failed (harness-reported) and
+    # cancelled (intentional, terminal). blocked -> blocked is legal: a retry
+    # that still hits the same blocker updates evidence, never erases it.
+    "blocked": {"authorized", "blocked", "cancelled"},
     "failed": set(),
     "cancelled": set(),
     "verified": set(),

@@ -215,11 +215,16 @@ class CapabilityExecutor:
         if prior is not None:
             if prior["status"] == "completed":
                 return {**json.loads(prior["result"]), "replayed": True}
-            raise CapabilityDenied(f"request_key {request_key} is {prior['status']}; refused")
+            if prior["status"] != "blocked":
+                # refused replay (no race) — a 'blocked' key is deliberately
+                # retryable (G35-A R1: recovery through the same request)
+                raise CapabilityDenied(f"request_key {request_key} is {prior['status']}; refused")
         self.db.conn.execute(
             "INSERT INTO executions (request_key, employee_id, capability, scope,"
             " status, result, workload, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, 'running', '{}', ?, ?, ?)",
+            " VALUES (?, ?, ?, ?, 'running', '{}', ?, ?, ?)"
+            " ON CONFLICT(request_key) DO UPDATE"
+            " SET status='running', updated_at=excluded.updated_at",
             (request_key, employee_id, capability_id, scope, workload, _now(), _now()),
         )
 
@@ -246,7 +251,14 @@ class CapabilityExecutor:
             self._audit(employee_id, capability_id, scope, workload, "error", request_key)
             raise CapabilityDenied("execution failed; nothing returned")
         final = {**result, "execution_id": request_key}
-        self._finish(request_key, "completed", final)
+        # G35-A R1/R5: a blocked dispatch (honest refusal, dispatched=False) is
+        # recorded as 'blocked', not 'completed' — its request_key stays
+        # retryable so the same authorized request can recover the task once
+        # the blocker clears (terminal statuses still replay/refuse as before).
+        if result.get("dispatched") is False:
+            self._finish(request_key, "blocked", final)
+        else:
+            self._finish(request_key, "completed", final)
         self._audit(employee_id, capability_id, scope, workload, "allow", request_key, redactions)
         return final
 
