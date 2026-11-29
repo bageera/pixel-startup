@@ -70,11 +70,20 @@ budget models, scene integration) recorded below as §A inventory.**
   legality graph + shortest-path walker, evidence-merge, restart-durable via
   migration 8; GET /api/v1/providers).
 - E — live email verification via harness: BLOCKED pending OpenClaw
-  gateway credentials (B1); owner-path demo verification exists.
-- F — CHO move-in experience: PARTIAL (G33 office-of-requirement +
-  operating modes; needs move-in flow wiring).
-- G — authorized evidence gathering: PARTIAL (read-only email.check +
-  bounded lists; no collection policy/checkpoints/dedup).
+  gateway credentials (B1); owner-path demo verification exists. The
+  office-side E loop (owner report → negotiate → durable task row →
+  lifecycle update) shipped with v1.7.0; only the harness dispatch leg
+  waits on B1.
+- F — CHO move-in experience: SHIPPED — GET /api/v1/org/move-in assembles
+  mode/goals/providers/policies/accounts + next steps in human terms
+  (api/onboard.py). No federation internals surfaced.
+- G — authorized evidence gathering: SHIPPED — collection policies
+  (account/scope/lookback ≤90d/max ≤50/retention) + collection runs that
+  persist MESSAGE METADATA ONLY (id/subject/from — provenance, dedup via
+  (account, message_id) PK, schema v9). Live on the demo box: run1
+  collected 10, repeat run new=0 duplicates=10, zero inference. Household
+  policies require explicit household_authorized confirmation and never
+  enter the company view (scope-filtered move-in).
 - H — financial signal extraction: NOT STARTED.
 - I — financial reconciliation: NOT STARTED.
 - J — company budget view: NOT STARTED.

@@ -232,7 +232,7 @@ def test_g31_d_migration7_preserves_v6_rows() -> None:
     conn.commit()
     conn.close()
     db = Database(path)
-    assert db.migrate() == 8  # rolls through v7 rebuild, then G34 v8 columns
+    assert db.migrate() == 9  # rolls through v7 rebuild and G34 v8, adds v9 collection
     node = db.conn.execute("SELECT * FROM graph_nodes WHERE id='idea-x'").fetchone()
     assert node is not None and node["title"] == "Old idea" and node["owner_role"] is None
     edge = db.conn.execute("SELECT * FROM graph_edges WHERE id='edge-1'").fetchone()

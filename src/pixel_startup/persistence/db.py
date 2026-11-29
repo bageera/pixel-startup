@@ -237,6 +237,30 @@ MIGRATIONS: dict[int, list[str]] = {
             created_at TEXT NOT NULL
         )""",
     ],
+    # G34-G: authorized evidence gathering — collection policies + collected
+    # records (metadata only: id/subject/from; untrusted content never stored).
+    9: [
+        """CREATE TABLE IF NOT EXISTS collection_policies (
+            policy_id TEXT PRIMARY KEY,
+            account TEXT NOT NULL,
+            scope TEXT NOT NULL DEFAULT 'company' CHECK (scope IN ('company','household')),
+            lookback_days INTEGER NOT NULL DEFAULT 30,
+            max_records INTEGER NOT NULL DEFAULT 25 CHECK (max_records BETWEEN 1 AND 50),
+            retention_days INTEGER NOT NULL DEFAULT 180,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            last_run_at TEXT
+        )""",
+        """CREATE TABLE IF NOT EXISTS collection_records (
+            policy_id TEXT NOT NULL,
+            account TEXT NOT NULL,
+            message_id TEXT NOT NULL,
+            subject TEXT NOT NULL DEFAULT '',
+            from_addr TEXT NOT NULL DEFAULT '',
+            collected_at TEXT NOT NULL,
+            PRIMARY KEY (account, message_id)
+        )""",
+    ],
 }
 
 EMPLOYEE_LIFECYCLE_TRANSITIONS: dict[str, set[str]] = {

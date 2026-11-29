@@ -575,6 +575,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ai_compat.router)  # AI Director chat/status: BEFORE the catch-all
     app.include_router(office_layout.router)  # G33 Office of Requirement
     app.include_router(email_compat.router)  # email INBOX reading (comms_email_read)
+    from pixel_startup.api import onboard as onboard_api  # G34-F: CHO move-in view
+    from pixel_startup.capabilities import collection as collection_api  # G34-G
+
+    app.include_router(collection_api.router)
+    app.include_router(onboard_api.router)
     from pixel_startup.api import graph as graph_api
 
     app.include_router(graph_api.router)  # G30: living-startup organizational graph
