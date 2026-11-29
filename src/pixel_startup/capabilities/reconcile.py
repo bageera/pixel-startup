@@ -179,6 +179,14 @@ def discover_resources(
         "authorization",
         "credential_availability",
     )
+    # D9: two harnesses claiming the SAME provider is an ownership ambiguity ->
+    # surfaced for a targeted CHO decision (routing itself is G35-E). A
+    # deterministic name match over current claims, zero inference.
+    claims: dict[str, list[str]] = {}
+    for harness_name, manifest in sorted(manifests.items()):
+        for entry in manifest.get("resources") or []:
+            claims.setdefault(entry["provider"], []).append(harness_name)
+    ambiguous_ownership = {p: sorted(h) for p, h in claims.items() if len(h) > 1}
     discovered: list[dict[str, Any]] = []
     for harness_name, manifest in sorted(manifests.items()):
         for entry in manifest.get("resources") or []:
@@ -223,6 +231,7 @@ def discover_resources(
         "discovered": True,
         "office_executed": True,
         "resources": discovered,
+        "ambiguous_ownership": ambiguous_ownership,
         "harnesses": {
             name: {
                 "discovery_status": manifest.get("discovery_status"),
@@ -454,7 +463,8 @@ def queue_view(db: Database) -> list[dict]:
         " json_extract(t.payload, '$.remote_id') AS remote_id,"
         " json_extract(t.payload, '$.attempt') AS attempt,"
         " json_extract(t.payload, '$.execution_uncertain') AS execution_uncertain,"
-        " json_extract(t.payload, '$.uncertain_reason') AS uncertain_reason"
+        " json_extract(t.payload, '$.uncertain_reason') AS uncertain_reason,"
+        " json_extract(t.payload, '$.discovery.resources') AS discovery_resources"
         " FROM tasks t WHERE t.status NOT IN ('verified')"
         " ORDER BY t.updated_at DESC LIMIT 20"
     ).fetchall():
@@ -487,4 +497,13 @@ def queue_view(db: Database) -> list[dict]:
                 "required_action": required,
             }
         )
+        # D9: completed discover steps expose their own recorded inventory -
+        # names/ids from the row's payload only (zero inference)
+        discovered = None
+        if r["discovery_resources"]:
+            try:
+                discovered = json.loads(r["discovery_resources"])
+            except (json.JSONDecodeError, ValueError):
+                discovered = None
+        out[-1]["discovery_resources"] = discovered
     return out
