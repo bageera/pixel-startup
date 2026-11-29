@@ -51,6 +51,15 @@ DEFAULT_ADAPTERS: dict[str, Callable[..., dict]] = {
 
 
 def grant_capability_approval(db: Database, capability: str, scope: str, requested_by: str) -> str:
+    # E4 decision reuse: an approved decision that is recorded and still valid
+    # is REUSED, never re-requested (no duplicate approvals on repeat grants).
+    existing = db.conn.execute(
+        "SELECT approval_id FROM capability_approvals WHERE capability = ?"
+        " AND scope = ? AND status = 'approved' LIMIT 1",
+        (capability, scope),
+    ).fetchone()
+    if existing is not None:
+        return existing["approval_id"]
     approval_id = f"approv.{capability}.{scope}.{secrets.token_hex(6)}"
     db.conn.execute(
         "INSERT INTO capability_approvals (approval_id, capability, scope, requested_by,"
@@ -58,6 +67,27 @@ def grant_capability_approval(db: Database, capability: str, scope: str, request
         (approval_id, capability, scope, requested_by, requested_by, _now()),
     )
     return approval_id
+
+
+def revoke_capability_approval(db: Database, capability: str, scope: str) -> int:
+    """E9: organizational revocation - flips the approved decision(s); routing
+    derived from facts sees the change on the next derivation."""
+    cur = db.conn.execute(
+        "UPDATE capability_approvals SET status = 'revoked'"
+        " WHERE capability = ? AND scope = ? AND status = 'approved'",
+        (capability, scope),
+    )
+    return cur.rowcount
+
+
+def capability_decision_ref(db: Database, capability: str, scope: str) -> str | None:
+    """E3: the recorded-and-valid CHO decision reference, or None."""
+    row = db.conn.execute(
+        "SELECT approval_id FROM capability_approvals WHERE capability = ?"
+        " AND scope = ? AND status = 'approved' LIMIT 1",
+        (capability, scope),
+    ).fetchone()
+    return row["approval_id"] if row is not None else None
 
 
 class CapabilityExecutor:

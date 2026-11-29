@@ -606,6 +606,133 @@ _RESULT_STATE: dict[str, str] = {
 _NO_APPROVAL_REQUIRED = ("email.check", "email.read")
 
 
+def route_projection(
+    requirement: dict[str, Any],
+    *,
+    harness_adapters: dict[str, Any],
+    present_env: set[str],
+    decision_ref: Callable[[str, str], str | None],
+    resource_records: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """E3: deterministic capability route over current facts, re-walking the
+    negotiate gates WITHOUT persisting lifecycle rows. One accountable owner
+    per task (the standing _OWNERS policy); fallback candidates are listed
+    and never used without a separate owner decision; a recorded CHO decision
+    is reused while valid (E4) instead of being re-requested. Zero inference:
+    nothing on this path opens a model client.
+    ponytail: basis fields recompute 4 one-line gate facts (ops/creds/fresh/
+    availability) instead of refactoring negotiate to expose intermediates —
+    drift risk acknowledged; refactor when a second consumer needs the gates."""
+    capability = requirement["required_capability"]
+    provider = requirement["provider"]
+    scope = requirement["scope"]
+    owner = _OWNERS.get(capability)
+    manifests: dict[str, dict[str, Any]] = {}
+    builders = {"openclaw": openclaw_manifest, "hermes": hermes_manifest}
+    for name, adapter in sorted((harness_adapters or {}).items()):
+        builder = builders.get(name)
+        if builder is None:
+            continue
+        try:
+            manifests[name] = builder(adapter)
+        except Exception as exc:  # noqa: BLE001 - probe failure stays honest
+            manifests[name] = {
+                "harness": name,
+                "current_availability": False,
+                "probe_error": type(exc).__name__,
+            }
+    # fallback CANDIDATES: other reachable harness manifests advertising the
+    # operation. Sorted, deterministic, informational - no owner is invented.
+    candidates: list[str] = []
+    for name, manifest in sorted(manifests.items()):
+        if name == owner:
+            continue
+        ops = {
+            c.get("operation")
+            for c in (manifest.get("supported_capabilities") or [])
+            if isinstance(c, dict)
+        }
+        if capability in ops and manifest.get("current_availability"):
+            candidates.append(name)
+    # resource-side evidence for the family (deterministic pick, owner first)
+    records = sorted(resource_records or [], key=lambda r: r["provider_id"])
+    same_family = [r for r in records if provider and r["provider_id"].split(".")[-1] == provider]
+    resource = None
+    for rec in same_family:
+        if owner and rec["provider_id"].startswith(f"g35d.{owner}."):
+            resource = rec
+            break
+    if resource is None and same_family:
+        resource = same_family[0]
+    owner_manifest = manifests.get(owner) if owner else None
+    manifest_support = owner is None or (
+        owner_manifest is not None
+        and capability
+        in {
+            c.get("operation")
+            for c in (owner_manifest.get("supported_capabilities") or [])
+            if isinstance(c, dict)
+        }
+    )
+    refs = requirement.get("authorized_credential_refs") or []
+    needs_creds = bool(catalog.entry(provider or "")) if provider else bool(refs)
+    credential_ready = (not needs_creds) or all(r in present_env for r in refs)
+    dims = (resource or {}).get("dimensions") or {}
+    if capability in _NO_APPROVAL_REQUIRED:
+        decision = {"authorized": True, "decision_ref": "policy:no-approval-required"}
+    else:
+        ref = decision_ref(str(capability or ""), str(scope or ""))
+        decision = {
+            "authorized": ref is not None,
+            "decision_ref": ref,
+            "decision_reused": ref is not None,
+        }
+    result = negotiate(
+        requirement,
+        harnesses=manifests,
+        present_env=present_env,
+        approvals=lambda c, s: c in _NO_APPROVAL_REQUIRED or decision_ref(c, s) is not None,
+    )
+    cho: dict[str, Any] | None = None
+    if len(same_family) > 1:
+        cho = {
+            "reason": "ambiguous resource ownership across harnesses",
+            "candidates": sorted(r["provider_id"] for r in same_family),
+        }
+    elif result["result"] == "authorization_required" and not decision["authorized"]:
+        cho = {
+            "reason": "no approved grant for this scope",
+            "decision": f"grant {capability} for {scope}",
+        }
+    return {
+        "requirement": requirement,
+        "result": result["result"],
+        "missing_requirements": result["missing_requirements"],
+        "owner": owner,  # responsible execution authority (employee binding at dispatch)
+        "candidates": candidates,  # never used without a separate owner decision
+        "basis": {
+            "resource": (resource or {}).get("provider_id") or provider or None,
+            "instance": dims.get("instance_claimed"),
+            "operation": capability,
+            "scope": scope,
+            "capability_support": {
+                "manifest": manifest_support,
+                "resource_record": capability in (dims.get("operations_reported") or [])
+                if resource
+                else None,
+            },
+            "authorization": decision,
+            "credential_ready": credential_ready,
+            "verification_freshness": (resource or {}).get("state") if resource else "no_record",
+            "availability": (owner_manifest or {}).get("current_availability") if owner else None,
+            "resource_budgets": None,  # no budget policy exists yet; add when it does
+            "evidence_ref": dims.get("evidence_ref") if resource else None,
+        },
+        "cho_decision_required": cho,
+        "note": "derived at request time from durable facts; repeat-safe",
+    }
+
+
 def make_negotiator(db, audit, harness_adapters: dict[str, Any]):
     """Container provider: probe manifests fresh, negotiate, persist, update lifecycle."""
     store = ProviderLifecycleStore(db)
