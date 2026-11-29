@@ -91,7 +91,7 @@ mail: ## Demo IMAP+SMTP mailbox on pixelnet (GreenMail; office accounts, changem
 	docker run -d --name pixel-mail --network pixelnet \
 	  -e JAVA_OPTS='-Dgreenmail.users=owner@pixelstartup.local:changeme2026,investments@pixelstartup.local:changeme2026,operations@pixelstartup.local:changeme2026,accounts@pixelstartup.local:changeme2026,contact@pixelstartup.local:changeme2026,helpdesk@pixelstartup.local:changeme2026,notify@pixelstartup.local:changeme2026,notification@pixelstartup.local:changeme2026,openproject@pixelstartup.local:changeme2026,filtering@pixelstartup.local:changeme2026' \
 	  greenmail/standalone:2.1.2
-	@sleep 5 && python3 tools/seed-mail.py | docker exec -i $(IMAGE) python3 - 2>/dev/null || true
+	@sleep 12 && python3 tools/seed-mail.py | docker exec -i $(IMAGE) python3 - 2>/dev/null || true
 	@echo "pixel-mail up (IMAP 3143 plain, SMTP 3025) and seeded"
 
 seed-mail: ## Fill the demo mailbox with sample mail (needs pixel-mail + office container up)

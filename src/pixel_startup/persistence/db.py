@@ -220,6 +220,23 @@ MIGRATIONS: dict[int, list[str]] = {
         "CREATE INDEX IF NOT EXISTS ix_graph_nodes_parent ON graph_nodes(parent_id)",
         "CREATE INDEX IF NOT EXISTS ix_graph_edges_to ON graph_edges(to_id)",
     ],
+    8: [
+        # G34-C/D: negotiation records + lifecycle dimensions on provider_records.
+        # dimensions/verification are JSON; evidence merges, never erases (memo §6).
+        "ALTER TABLE provider_records ADD COLUMN scope TEXT NOT NULL DEFAULT 'company'",
+        "ALTER TABLE provider_records ADD COLUMN dimensions TEXT NOT NULL DEFAULT '{}'",
+        "ALTER TABLE provider_records ADD COLUMN verification TEXT NOT NULL DEFAULT '{}'",
+        """CREATE TABLE IF NOT EXISTS federation_negotiations (
+            negotiation_id TEXT PRIMARY KEY,
+            capability TEXT NOT NULL,
+            provider TEXT NOT NULL DEFAULT '',
+            harness TEXT NOT NULL,
+            requirement TEXT NOT NULL,
+            result TEXT NOT NULL,
+            requested_by TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
+    ],
 }
 
 EMPLOYEE_LIFECYCLE_TRANSITIONS: dict[str, set[str]] = {

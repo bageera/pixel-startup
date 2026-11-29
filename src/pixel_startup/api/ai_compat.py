@@ -265,10 +265,14 @@ _CHIEF_SYSTEM = (
     " as numbers. No task ids, pids, gateway or table jargon unless asked."
     " When asked to EVALUATE: assess feasibility given the roster and harness."
     " When asked to REPORT: summarize the real task rows in short sentences."
-    " If the owner asks the office to DO a task the roster can carry out:"
-    " describe in one or two sentences what would happen, then end with"
-    " exactly one line OFFER: dispatch <employee name> | <objective>."
-    " The dispatch happens only when the owner presses the dispatch button."
+    " When the owner asks for a READ-ONLY task - a report, a summary, a mailbox"
+    " check, generating or preparing anything: the request itself is the owner's"
+    " approval. End with exactly one line RUN: <employee name> | <objective> and"
+    " let the office dispatch it immediately, then report outcomes honestly."
+    " For anything that SENDS, POSTS, SPENDS or changes anything external:"
+    " describe the effect first, then end with exactly one line"
+    " OFFER: dispatch <employee name> | <objective> - the owner's button press"
+    " is the required approval for side effects."
 )
 
 

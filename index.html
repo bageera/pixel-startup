@@ -1630,8 +1630,10 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
         }
 
         async function chiefDispatch(target, objective, offerDiv, btn) {
-            btn.disabled = true;
-            btn.textContent = '...';
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = '...';
+            }
             try {
                 const st = await fetch('/api/v1/office/state');
                 if (!st.ok) throw new Error('office state HTTP ' + st.status);
@@ -1665,13 +1667,17 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
                 } else {
                     const err = (body.error || {}).message || body.detail || 'refused';
                     addChatMessage('System', 'Dispatch refused (' + res.status + '): ' + err, 'ai');
-                    btn.disabled = false;
-                    btn.textContent = t('approveDispatch');
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.textContent = t('approveDispatch');
+                    }
                 }
             } catch (e) {
                 addChatMessage('System', 'Dispatch failed: ' + e.message, 'ai');
-                btn.disabled = false;
-                btn.textContent = t('approveDispatch');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = t('approveDispatch');
+                }
             }
         }
 
@@ -1852,13 +1858,26 @@ window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').
                 // nav mode stays strict JSON actions.
                 if (chiefMode && data.mode === 'chief') {
                     const offerM = responseText.match(/OFFER: dispatch (.+) \| (.+)/);
-                    const prose = offerM ? responseText.replace(offerM[0], '').trim() : responseText;
+                    const runM = responseText.match(/RUN: ([^|\n]+) \| (.+)/);
+                    const prose = (offerM || runM)
+                        ? responseText.replace(offerM ? offerM[0] : runM[0], '').trim()
+                        : responseText;
                     const msgs = document.getElementById('chatMessages');
                     if (msgs.lastChild && msgs.lastChild.textContent.includes('Thinking...')) {
                         msgs.lastChild.remove();
                     }
                     addChatMessage('Chief (' + data.harness + ')', prose, 'ai');
-                    if (offerM) addChiefOffer(offerM[1].trim(), offerM[2].replace(/^"|"$/g, '').trim());
+                    if (offerM) {
+                        addChiefOffer(offerM[1].trim(), offerM[2].replace(/^"|"$/g, '').trim());
+                    } else if (runM) {
+                        // Read-only task: the chat request IS the approval. Auto-dispatch.
+                        // ponytail: trusts the chief's read-only classification - if it
+                        // ever RUNs a side-effect, the audit trail (owner workload) shows it.
+                        const holder = document.createElement('div');
+                        msgs.appendChild(holder);
+                        chiefDispatch(runM[1].trim(), runM[2].replace(/^"|"$/g, '').trim(), holder);
+                        setTimeout(() => { history.scrollTop = history.scrollHeight; }, 10);
+                    }
                     return;
                 }
 

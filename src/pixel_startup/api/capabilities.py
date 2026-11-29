@@ -6,9 +6,12 @@ Identity proof comes from the verified runtime binding chain (G9), never from
 the request body. Denials map to a generic 403 — nothing sensitive is echoed.
 """
 
+import re
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from pixel_startup.capabilities import federation
+from pixel_startup.capabilities import federation, negotiation
 from pixel_startup.capabilities.delegation import DelegationFailure
 from pixel_startup.capabilities.executor import CapabilityExecutor
 from pixel_startup.capabilities.registry import CapabilityDenied
@@ -115,12 +118,87 @@ async def federation_manifest(_auth_method: str = Depends(require_auth)) -> dict
     return {"manifest": federation.MANIFEST}
 
 
+@router.get("/api/v1/federation/harness-manifests")
+async def federation_harness_manifests(
+    request: Request, _auth: str = Depends(require_auth)
+) -> dict:
+    """G34-C contract 1: harness-reported capability manifests, probed live."""
+    adapters = request.app.state.container.harness_adapters
+    manifests = []
+    for name, adapter in adapters.items():
+        try:
+            if name == "openclaw":
+                manifests.append(negotiation.openclaw_manifest(adapter))
+            elif name == "hermes":
+                manifests.append(negotiation.hermes_manifest(adapter))
+        except Exception as exc:  # noqa: BLE001 - probe failure is an honest fact
+            manifests.append(
+                {"harness": name, "current_availability": False, "probe_error": type(exc).__name__}
+            )
+    return {"manifests": manifests}
+
+
+@router.post("/api/v1/federation/negotiate")
+async def federation_negotiate(request: Request, auth_method: str = Depends(require_auth)):
+    """G34-C contracts 2+3: requirement manifest in, negotiation result out (persisted)."""
+    body = await request.json()
+    negotiate = request.app.state.container.providers.get("negotiate")
+    if negotiate is None:
+        raise HTTPException(status_code=503, detail="negotiation service unavailable")
+    try:
+        return negotiate(
+            body if isinstance(body, dict) else {},
+            "owner.session" if auth_method == "session" else "workload.bearer",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.get("/api/v1/providers")
+async def provider_lifecycle(request: Request, _auth: str = Depends(require_auth)) -> dict:
+    """G34-D: lifecycle view (10 states, 7 dimensions, evidence) for the office."""
+    store = negotiation.ProviderLifecycleStore(request.app.state.container.providers["db"])
+    return {"providers": store.all()}
+
+
 @router.post("/api/v1/capabilities/execute")
 async def execute_capability(request: Request, auth_method: str = Depends(require_auth)):
     body = await request.json()
     if not isinstance(body, dict):
         body = {}
-    payload = body.get("payload") if isinstance(body.get("payload"), dict) else {}
+    payload: dict[str, Any]
+    raw_payload = body.get("payload")
+    payload = raw_payload if isinstance(raw_payload, dict) else {}
+    # G34-C contract 4: the authorized execution envelope. Values are never
+    # accepted through this boundary — credential refs are ENV KEY NAMES only.
+    envelope: dict[str, Any] = {}
+    if body.get("provider_ref") or body.get("expected_evidence"):
+        envelope["provider_ref"] = str(body.get("provider_ref") or "")[:120]
+        envelope["expected_evidence"] = str(body.get("expected_evidence") or "")[:200]
+    refs = body.get("credential_refs")
+    if refs is not None:
+        if (
+            not isinstance(refs, list)
+            or not all(isinstance(r, str) and re.match(r"^[A-Z][A-Z0-9_]{0,63}$", r) for r in refs)
+            or len(refs) > 8
+        ):
+            raise HTTPException(status_code=400, detail="credential_refs must be <=8 ENV KEY NAMES")
+        envelope["credential_refs"] = refs
+    if body.get("expiration"):
+        from datetime import datetime, timezone
+
+        try:
+            expiry = datetime.fromisoformat(str(body["expiration"]).replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="expiration must be ISO-8601") from exc
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry < datetime.now(timezone.utc):
+            raise HTTPException(status_code=400, detail="execution envelope already expired")
+        envelope["expiration"] = str(body["expiration"])
+    if envelope:
+        payload = dict(payload)
+        payload["envelope"] = envelope
     request_body = {
         "binding_id": body.get("binding_id"),
         "capability": body.get("capability"),

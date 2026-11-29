@@ -204,6 +204,11 @@ def test_g31_d_migration7_preserves_v6_rows() -> None:
         CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
         INSERT INTO schema_migrations (version, applied_at)
         VALUES (1,'t'),(2,'t'),(3,'t'),(4,'t'),(5,'t'),(6,'t');
+        CREATE TABLE provider_records (
+            provider_id TEXT PRIMARY KEY, category TEXT NOT NULL,
+            implementation TEXT NOT NULL, state TEXT NOT NULL, endpoint TEXT,
+            capabilities TEXT NOT NULL DEFAULT '[]',
+            priority INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL);
         CREATE TABLE graph_nodes (
             id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'active', parent_id TEXT,
@@ -227,7 +232,7 @@ def test_g31_d_migration7_preserves_v6_rows() -> None:
     conn.commit()
     conn.close()
     db = Database(path)
-    assert db.migrate() == 7
+    assert db.migrate() == 8  # rolls through v7 rebuild, then G34 v8 columns
     node = db.conn.execute("SELECT * FROM graph_nodes WHERE id='idea-x'").fetchone()
     assert node is not None and node["title"] == "Old idea" and node["owner_role"] is None
     edge = db.conn.execute("SELECT * FROM graph_edges WHERE id='edge-1'").fetchone()

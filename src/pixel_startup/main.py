@@ -61,6 +61,7 @@ class Container:
 
     providers: dict[str, object] = field(default_factory=dict)
     registry: ProviderRegistry = field(default_factory=ProviderRegistry)
+    harness_adapters: dict[str, object] = field(default_factory=dict)  # G34-C negotiation
     shutdowns: int = 0
 
     def register(self, provider_id: str, provider: object) -> None:
@@ -198,6 +199,12 @@ def _register_python_persistence(container: Container, settings: Settings) -> No
     container.providers["federation_ingest"] = make_federation_ingest(  # G23 federation
         db, container.registry, container.providers["audit"]
     )
+    # G34-C: requirement negotiation against live harness manifests (probe fresh)
+    from pixel_startup.capabilities.negotiation import make_negotiator
+
+    container.providers["negotiate"] = make_negotiator(
+        db, container.providers["audit"], container.harness_adapters
+    )
     _register_comms(container, settings)
     _register_infra(container, settings)
     container.registry.register(
@@ -224,6 +231,7 @@ def _register_openclaw(container: Container, settings: Settings) -> None:
         gateway_url=settings.openclaw_gateway_url,
         token=settings.openclaw_gateway_token,
     )
+    container.harness_adapters["openclaw"] = adapter
     container.registry.register(
         ProviderRegistration(
             provider_id=adapter.provider_id,
@@ -469,6 +477,7 @@ def _register_hermes(container: Container, settings: Settings) -> None:
         hermes_home=settings.hermes_home,
         liveness_mode="file" if os.environ.get("PIXEL_HERMES_LIVENESS") == "file" else "pid",
     )
+    container.harness_adapters["hermes"] = adapter
     container.registry.register(
         ProviderRegistration(
             provider_id=adapter.provider_id,
