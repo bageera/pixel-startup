@@ -157,7 +157,10 @@ integration success".
 - Phase 3 (H–K): SHIPPED except K (household authorization decision pending) —
   a1d45c2.
 - Phase 4 (L–N): SHIPPED except the M harness-execution leg (BLOCKED-B1).
-- Phase 5 (O–P): next.
+- Phase 5 (O–P): **SUPERSEDED** — folded into the G35 gauntlet
+  (M→G35-M inference economics, P→G35-N credential boundaries/scope
+  isolation). Successor: docs/g35-discovery.md (discovery-driven
+  configuration; G35-A audits and extends v1.7.0, no replacement).
 
 Durability note: one CHO confirm was observed lost across a container rebuild
 during pre-release testing; re-confirmed and verified durable across two
