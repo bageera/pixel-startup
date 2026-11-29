@@ -49,6 +49,7 @@ def scene_manifest(
     scope: str,
     today: "date",
     theme: str = "office",
+    operations: dict | None = None,  # G34-N live office truth (labels only)
 ) -> dict:
     assert mood in MODES, f"unsupported CHO mode: {mood}"
     health = project_health(nodes, edges, today)["nodes"]
@@ -267,9 +268,63 @@ def scene_manifest(
         )
 
     max_updated = max((n["updated_at"] for n in nodes), default="")
-    revision = md5(f"{scope}|{mood}|{len(nodes)}|{len(edges)}|{max_updated}".encode()).hexdigest()[
-        :16
-    ]
+    # G34-N: real operational overlays — bounded additive chips carrying LIVE
+    # office truth (finance/approvals/harness states). Positions stay derived
+    # from ids (seed 42), so the layout never regenerates; only labels + the
+    # revision fingerprint change.
+    if operations:
+        unverified, confirmed = (
+            operations["budget_board"]["unverified"],
+            operations["budget_board"]["confirmed"],
+        )
+        x, y = _grid(f"{scope}-budget-board", 6, taken)
+        components.append(
+            {
+                "type": "summary",
+                "id": f"budget-board-{scope}",
+                "bucket": "budget",
+                "zone": "budget",
+                "label": (
+                    f"Budget board: {unverified} unverified obligations, {confirmed} confirmed"
+                ),
+                "count": unverified + confirmed,
+                "x": x,
+                "y": y,
+            }
+        )
+        if operations["harness_indicator"]:
+            x, y = _grid(f"{scope}-harness-indicator", 6, taken)
+            components.append(
+                {
+                    "type": "harness",
+                    "id": f"harness-indicator-{scope}",
+                    "zone": "capability",
+                    "label": operations["harness_indicator"],
+                    "x": x,
+                    "y": y,
+                }
+            )
+        decision_blockers = operations["decision_blockers"]
+        if decision_blockers:
+            x, y = _grid(f"{scope}-decision-blockers", 6, taken)
+            components.append(
+                {
+                    "type": "summary",
+                    "id": f"decision-blockers-{scope}",
+                    "bucket": "decisions",
+                    "zone": "decisions",
+                    "label": f"{decision_blockers} decisions waiting on the CHO",
+                    "count": decision_blockers,
+                    "x": x,
+                    "y": y,
+                }
+            )
+        ops_fp = f"{unverified}|{confirmed}|{operations['harness_indicator']}|{decision_blockers}"
+    else:
+        ops_fp = "-"
+    revision = md5(
+        f"{scope}|{mood}|{len(nodes)}|{len(edges)}|{max_updated}|{ops_fp}".encode()
+    ).hexdigest()[:16]
     types = sorted({c["type"] for c in components})
     return {
         "schema_version": SCHEMA_VERSION,

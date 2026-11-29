@@ -108,12 +108,31 @@ budget models, scene integration) recorded below as §A inventory.**
   undefined on this host (owner decision pending). Extraction/reconciliation
   scope plumbing accepts 'household' behind explicit authorization when the
   decision lands.
-- L — organizational focus engine: NOT STARTED (G31 models as substrate).
-- M — delegation/execution closure: PARTIAL (G36-4 dispatch loop + OFFER;
-  safe initial examples map directly).
-- N — living office integration: PARTIAL (scene manifest, budgets absent).
-- O — economic discipline: PARTIAL (budget fields + honest unknown costs;
-  no measured end-to-end cost report).
+- L — organizational focus engine: SHIPPED — GET /api/v1/org/focus converts
+  evidence into explainable attention items ranked by explicit policy
+  (decisions first, then dated, then confidence): CHO decisions (pending
+  approvals, overdue G31 commitments), missing prerequisites (lifecycle
+  states), vendor dependencies (financial signals). Every item carries
+  reason/urgency/impact/responsibility/confidence/actionability and a
+  suggested action that stays a suggestion until accepted; external
+  counterparties rank as dependencies, never CHO failures.
+- M — delegation/execution closure: PARTIAL — the office leg is live:
+  POST /api/v1/org/focus/<item>/accept creates an idempotent durable task
+  row (verified on the demo box, focus-9e65c100a3) queued for dispatch via
+  the chief RUN protocol. The native harness execution leg stays
+  BLOCKED-B1; office-native examples (budget summary, renewals) work
+  without it. No financial transaction fixtures used.
+- N — living office integration: SHIPPED — the scene manifest now carries
+  bounded additive overlays fed by live office truth: a budget board
+  ("N unverified obligations, M confirmed"), an honest harness station
+  indicator ("OpenClaw gateway offline, Hermes online"), and a decision
+  blocker chip (pending approvals count). Chip positions stay derived from
+  ids (seed 42) so the layout never regenerates; the revision fingerprint
+  includes the operations state so presentations refresh. Textual views
+  (focus/move-in/budget/reconciliation) complete the lightweight surface.
+  Live: post-restart scene shows 'Budget board: 1 unverified obligations,
+  1 confirmed'.
+- O — economic discipline: PARTIAL (see earlier note).
 - P — security/adversarial gauntlet: NOT STARTED.
 
 ## Blockers to live qualification (owner-controlled, per blocker register)
@@ -136,5 +155,10 @@ integration success".
 - Phase 2 (E–G): SHIPPED except the E harness-dispatch leg (BLOCKED-B1) —
   0188cd2.
 - Phase 3 (H–K): SHIPPED except K (household authorization decision pending) —
-  see gate table above.
-- Phase 4 (L–N) and Phase 5 (O–P): next.
+  a1d45c2.
+- Phase 4 (L–N): SHIPPED except the M harness-execution leg (BLOCKED-B1).
+- Phase 5 (O–P): next.
+
+Durability note: one CHO confirm was observed lost across a container rebuild
+during pre-release testing; re-confirmed and verified durable across two
+subsequent full restarts (E23 scenario). Watched, not silently resolved.

@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, Field
 
 from pixel_startup.api.config_v1 import office_from_app, office_write_auth
+from pixel_startup.capabilities.financial import FinanceStore
 from pixel_startup.graph.attention import attention, dependency_impact
 from pixel_startup.graph.health import STATES, project_health
 from pixel_startup.security.auth import require_auth
@@ -35,6 +36,23 @@ def _mood(request: Request) -> str:
     office = office_from_app(request)
     mood = str((office.startup or {}).get("mood") or "focused").lower()
     return mood if mood in ("curious", "focused", "driven") else "focused"
+
+
+def _harness_indicator(request: Request) -> str:
+    """G34-N honest harness connectivity: OPENCLAW gateway on/off + hermes."""
+    container = request.app.state.container
+    openclaw = container.harness_adapters.get("openclaw")
+    gateway = "offline"
+    if openclaw is not None and hasattr(openclaw, "probe_models"):
+        gateway = "online" if openclaw.probe_models().get("state") == "running" else "offline"
+    hermes = container.harness_adapters.get("hermes")
+    hermes_state = "unknown"
+    if hermes is not None and hasattr(hermes, "probe"):
+        try:
+            hermes_state = "online" if hermes.probe().get("online") else "offline"
+        except Exception:
+            hermes_state = "offline"
+    return f"Harness station: OpenClaw gateway {gateway}, Hermes {hermes_state}"
 
 
 def _etag(nodes: list[dict], scope: str, policy: str) -> str:
@@ -110,7 +128,26 @@ async def get_scene(
     store = _graph(request)
     nodes, edges = store.list(scope)
     mood = _mood(request)
-    manifest = scene_manifest(nodes, edges, mood, scope, date.today(), theme=theme)
+    # G34-N: feed live office truth into deterministic labels (budget board,
+    # harness indicator, decision blockers) without touching layout.
+    db = request.app.state.container.providers["db"]
+    finance = FinanceStore(db)
+    sigs = finance.all(scope)
+    operations = {
+        "budget_board": {
+            "unverified": sum(
+                1 for s in sigs if s["kind"] == "invoice_received" and s["amount_cents"] is not None
+            ),
+            "confirmed": sum(1 for s in sigs if s["verification"].startswith("confirmed")),
+        },
+        "harness_indicator": _harness_indicator(request),
+        "decision_blockers": db.conn.execute(
+            "SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'"
+        ).fetchone()["n"],
+    }
+    manifest = scene_manifest(
+        nodes, edges, mood, scope, date.today(), theme=theme, operations=operations
+    )
     etag = 'W/"sc-%s"' % md5(manifest["scene_revision"].encode()).hexdigest()[:12]
     if if_none_match and etag in if_none_match:
         return Response(status_code=304, headers={"ETag": etag})
