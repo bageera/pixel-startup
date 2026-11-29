@@ -62,9 +62,9 @@ def test_bootstrap_plan_idempotent_durable_dependency_aware(g35b_stack):
     dependencies; nothing is dispatched or inferred."""
     client, auth = g35b_stack
     r1 = client.post("/api/v1/org/bootstrap", headers=auth).json()
-    assert r1["created"] == 9 and r1["replayed"] == 0
+    assert len(r1["created"]) == 9 and r1["reused"] == 0
     r2 = client.post("/api/v1/org/bootstrap", headers=auth).json()
-    assert r2["plan_id"] == r1["plan_id"] and r2["created"] == 0 and r2["replayed"] == 9
+    assert r2["plan_id"] == r1["plan_id"] and r2["created"] == [] and r2["reused"] == 9
     org = client.get("/api/v1/office/state").json()["tasks"]["organizational"]
     plan_rows = [o for o in org if o["kind"] == "g35.bootstrap"]
     assert len(plan_rows) >= 1 and all(o["status"] == "created" for o in plan_rows)

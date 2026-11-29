@@ -124,15 +124,29 @@ def _dispatch_task(db: Database, registry, audit: AuditStore, tasks: TaskStore, 
     tasks.transition(task_id, "dispatched")
     remote_raw = resp.get("result") or {}
     remote_id = remote_raw.get("taskId") if isinstance(remote_raw, dict) else None
-    tasks.transition(task_id, "running")
-    # C2: durable correlation — native execution identity + request key live on
-    # the organizational row (the execution attempt count is derivable from the
-    # audit trail; no second task store).
+    # C-H2: dispatch handoff is acknowledged here; the row lands 'dispatched'.
+    # 'running' arrives only through a native execution observation.
+    # C2/C-H1: durable correlation — native execution id + attempt live on
+    # the organizational row (the attempt count is derivable from the audit
+    # trail; no second task store). An authorized re-dispatch starts a NEW
+    # attempt, replacing the recorded native execution id and clearing any
+    # execution-uncertainty facet (investigation precedes such a retry; it
+    # is an explicit CHO decision at the execute gate).
+    prev_dispatches = db.conn.execute(
+        "SELECT COUNT(*) AS c FROM audit_events WHERE action = 'delegation'"
+        " AND detail LIKE ? AND detail LIKE '%\"dispatched\": true%'",
+        (f'%"{task_id}"%',),
+    ).fetchone()
+    attempt = int(prev_dispatches["c"]) + 1
+    # No auto-jump to running (C-H2): 'running' arrives through a native
+    # execution observation, not at handoff.
     tasks.attach(
         task_id,
         {
             "remote_id": remote_id,
             "last_native_state": "dispatched",
+            "attempt": attempt,
+            "execution_uncertain": False,
         },
     )
     _audit(
@@ -330,8 +344,13 @@ def make_result_retriever(db: Database, registry, audit: AuditStore):
                 "status": row["status"],
                 "verification": payload.get("verification"),
             }
-        if row["status"] != "running":
+        # C-H2: 'dispatched' rows are fetchable too — the native answering
+        # task.result is itself the confirmation that execution is under way.
+        if row["status"] not in ("running", "dispatched"):
             return {"task_id": task_id, "status": row["status"], "result": None}
+        if row["status"] == "dispatched":
+            tasks.transition(task_id, "running")
+            row = tasks.get(task_id) or row
         provider = HARNESS_PROVIDER.get(_harness_of(db, row))
         reg = registry.get(provider) if provider else None
         if reg is None or reg.handler is None:
@@ -432,18 +451,25 @@ def _harness_of(db: Database, row: dict) -> str:
 
 
 def reconcile_stale(db: Database) -> dict:
-    """Restart/timeout reconciliation: never re-run side-effecting work."""
+    """Restart/timeout reconciliation. D0 C-H1: a local cancellation proves
+    nothing about remote execution - a dispatch that was never re-acknowledged
+    locally becomes OUTCOME-UNCERTAIN (investigate; automatic retry barred),
+    never silently cancelled and never silently re-run."""
     tasks = TaskStore(db)
-    out = {"reconciled": []}
+    out: dict = {"reconciled": []}
     for row in db.conn.execute(
-        "SELECT task_id, status FROM tasks WHERE status IN ('dispatched', 'running')"
+        "SELECT task_id, status FROM tasks WHERE status IN ('dispatched')"
     ).fetchall():
-        if row["status"] == "dispatched":  # no execution ack: cancel, outcome unknown
-            try:
-                tasks.transition(row["task_id"], "cancelled")
-                out["reconciled"].append(
-                    {"task_id": row["task_id"], "action": "cancelled-unacknowledged"}
-                )
-            except Exception:
-                out["reconciled"].append({"task_id": row["task_id"], "action": "stale-race-retry"})
+        # the row was handed to a harness; the remote outcome is unknown
+        tasks.attach(
+            row["task_id"],
+            {
+                "execution_uncertain": True,
+                "uncertain_since": _now(),
+                "uncertain_reason": (
+                    "local restart/timeout: dispatch not re-acknowledged; remote outcome unknown"
+                ),
+            },
+        )
+        out["reconciled"].append({"task_id": row["task_id"], "action": "marked-outcome-uncertain"})
     return out

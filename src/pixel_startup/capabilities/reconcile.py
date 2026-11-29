@@ -15,7 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 
-from pixel_startup.persistence.db import Database
+from pixel_startup.persistence.db import Database, _now
 from pixel_startup.persistence.store import StorageError, TaskStore
 from pixel_startup.security.auth import require_auth
 
@@ -27,12 +27,15 @@ router = APIRouter()
 NATIVE_STATE_MAP: dict[str, str | None] = {
     "accepted": "authorized",  # accepted but not dispatched (queued harness-side)
     "dispatch_refused": "blocked",
-    "dispatched": "running",  # dispatch acknowledged
-    "running": "running",  # self-move: progress ping, evidence merge only
+    # C-H2: handoff acknowledged is NOT confirmed execution - dispatched and
+    # running are separate observations; running only moves via native pings.
+    "dispatched": "dispatched",
+    "running": "running",  # confirmed execution (self-move: evidence merge only)
     "waiting": "waiting",
     "completed": "completed",  # native execution completed; evidence pending verify
     "failed": "failed",
-    "unavailable": "blocked",  # harness unavailable
+    # C-H1: "unavailable" is handled by attempt awareness below - after a
+    # dispatch the remote outcome is UNCERTAIN (never a retryable blocker).
     "intentionally_cancelled": "cancelled",  # the CHO's own cancel, echoed back
     # "pending"/"unknown"/anything-unlisted -> None: observation recorded, state untouched
 }
@@ -42,7 +45,7 @@ _REQUIRED_ACTION: dict[str, str] = {
     "created": "accept (RUN/OFFER/accept) or ignore",
     "planning": "review the submitted plan",
     "authorized": "no action; awaiting dispatch",
-    "dispatched": "no action; harness has the task",
+    "dispatched": "no action; dispatch acknowledged, execution unconfirmed",
     "running": "no action; awaiting harness completion",
     "waiting": "unblock the harness dependency then resume",
     "blocked": "clear the blocker or cancel the task",
@@ -51,6 +54,9 @@ _REQUIRED_ACTION: dict[str, str] = {
     "failed": "decide: re-dispatch with a fresh request_key or abandon",
     "cancelled": "no action; intentionally closed",
 }
+
+# D0 C-H1: an execution-uncertain row always needs CHO investigation first
+_UNCERTAIN_ACTION = "investigate the remote outcome before any retry; automatic retry is barred"
 
 
 @router.get("/api/v1/org/queue")
@@ -87,9 +93,13 @@ def observe_execution(
     native_execution_id: str | None = None,
     evidence_ref: str | None = None,
 ) -> dict:
-    """C2/C3: durable observation + mapped transition. Stale/unknown observations
-    are auditted and change nothing; concurrent reconciliation serializes on the
-    TaskStore CAS (one winner, others recorded as already-reconciled)."""
+    """C2/C3 + D0 C-H1: durable observation + attempt-correlated mapped
+    transition. A post-dispatch observation must belong to the recorded
+    execution attempt (native execution id == the row's remote_id); an
+    uncorrelated observation is auditted and leaves the outcome UNRESOLVED.
+    Stale/unknown observations never change verified or terminal
+    organizational state (CAS refuses; the observation is still auditted).
+    Concurrent reconciliation serializes on the TaskStore CAS."""
     from pixel_startup.capabilities.delegation import _audit
     from pixel_startup.persistence.store import AuditStore
 
@@ -98,13 +108,93 @@ def observe_execution(
     row = tasks.get(task_id)
     if row is None:
         return {"task_id": task_id, "reconciled": False, "reason": "unknown task"}
-    target = NATIVE_STATE_MAP.get(native_state)
+    try:
+        payload = json.loads(row.get("payload") or "{}")
+    except (json.JSONDecodeError, ValueError):
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    remote_id = payload.get("remote_id")
+    attempt = payload.get("attempt")
+    uncertain = bool(payload.get("execution_uncertain"))
     evidence = {
         "task_id": task_id,
         "native_state": native_state,
+        "attempt": attempt,
         **({"native_execution_id": native_execution_id} if native_execution_id else {}),
         **({"evidence_ref": evidence_ref} if evidence_ref else {}),
     }
+    post = native_state in (
+        "dispatched",
+        "running",
+        "waiting",
+        "completed",
+        "failed",
+        "unavailable",
+    )
+    # C-H1/C4: post-dispatch observations must correlate to the recorded
+    # attempt; a late result from an earlier attempt never completes a later
+    # one, and uncorrelated outcomes stay unresolved.
+    if post and remote_id and native_execution_id != remote_id:
+        out = {
+            **evidence,
+            "reconciled": False,
+            "reason": (
+                f"uncorrelated observation: native execution '{native_execution_id}'"
+                f" != recorded attempt (remote_id '{remote_id}', attempt {attempt});"
+                " outcome left unresolved"
+            ),
+        }
+        _audit(
+            audit,
+            task_id,
+            json.dumps({**out, "outcome": "uncorrelated observation, not applied"}),
+            "info",
+        )
+        return out
+    terminal = row["status"] in ("completed", "cancelled", "failed", "verified")
+    if native_state == "unavailable":
+        if remote_id and not terminal:
+            # C-H1: the harness held the task and disconnected: did it run?
+            # Outcome UNCERTAIN - no transition, no automatic retry, keep
+            # resolving through the recorded evidence and CHO investigation.
+            tasks.attach(
+                task_id,
+                {
+                    "execution_uncertain": True,
+                    "uncertain_since": _now(),
+                    "uncertain_reason": "harness unavailable after dispatch",
+                    "last_native_state": native_state,
+                },
+            )
+            out = {
+                **evidence,
+                "reconciled": False,
+                "transition": None,
+                "reason": (
+                    "execution outcome UNCERTAIN: harness unavailable after"
+                    " dispatch - investigate the remote outcome before any"
+                    " retry; automatic retry is barred"
+                ),
+            }
+            _audit(audit, task_id, json.dumps({**out, "outcome": "outcome uncertain"}), "info")
+            return out
+        if terminal:
+            _audit(
+                audit,
+                task_id,
+                json.dumps({**evidence, "outcome": "observed after terminal state; not applied"}),
+                "info",
+            )
+            return {
+                **evidence,
+                "reconciled": False,
+                "reason": f"task already terminal ({row['status']})",
+            }
+        # pre-dispatch: local row never reached a harness -> retryable blocker
+        target = "blocked"
+    else:
+        target = NATIVE_STATE_MAP.get(native_state)
     if target is None:  # unknown/stale native state: auditted, state untouched
         _audit(
             audit,
@@ -113,17 +203,33 @@ def observe_execution(
             "info",
         )
         return {**evidence, "reconciled": False, "reason": f"unknown native state '{native_state}'"}
+    # C-H1: a correlated post-dispatch observation clears the uncertainty
+    # facet (evidence arrived for the recorded attempt).
+    progress: dict[str, Any] = {"last_native_state": native_state}
+    if post and remote_id and native_execution_id == remote_id and uncertain:
+        progress["execution_uncertain"] = False
     try:
         if row["status"] == target:
-            tasks.attach(task_id, {"last_native_state": native_state})
+            tasks.attach(task_id, progress)
             out = {
                 **evidence,
                 "reconciled": True,
                 "transition": None,
                 "reason": "already in target state",
             }
+        elif row["status"] == "dispatched" and target == "completed":
+            # correlated completion without an observed 'running' ping: the
+            # native completed the recorded attempt - walk the legal arc
+            # (dispatched -> running -> completed), evidence in both steps.
+            tasks.attach(task_id, progress, new_status="running")
+            tasks.attach(task_id, progress, new_status="completed")
+            out = {
+                **evidence,
+                "reconciled": True,
+                "transition": "dispatched -> completed (via running)",
+            }
         else:
-            tasks.attach(task_id, {"last_native_state": native_state}, new_status=target)
+            tasks.attach(task_id, progress, new_status=target)
             out = {**evidence, "reconciled": True, "transition": f"{row['status']} -> {target}"}
     except StorageError as exc:  # CAS lost: stale observation can NEVER regress state
         out = {**evidence, "reconciled": False, "reason": f"stale observation refused: {exc}"}
@@ -150,7 +256,10 @@ def queue_view(db: Database) -> list[dict]:
         " json_extract(t.payload, '$.blocker') AS blocker,"
         " json_extract(t.payload, '$.blocked_reason') AS blocked_reason,"
         " json_extract(t.payload, '$.last_native_state') AS last_native_state,"
-        " json_extract(t.payload, '$.remote_id') AS remote_id"
+        " json_extract(t.payload, '$.remote_id') AS remote_id,"
+        " json_extract(t.payload, '$.attempt') AS attempt,"
+        " json_extract(t.payload, '$.execution_uncertain') AS execution_uncertain,"
+        " json_extract(t.payload, '$.uncertain_reason') AS uncertain_reason"
         " FROM tasks t WHERE t.status NOT IN ('verified')"
         " ORDER BY t.updated_at DESC LIMIT 20"
     ).fetchall():
@@ -161,6 +270,11 @@ def queue_view(db: Database) -> list[dict]:
             (f'%"{r["task_id"]}"%',),
         ).fetchone()
         progress = json.loads(last["detail"]) if last and last["detail"].startswith("{") else {}
+        required = (
+            _UNCERTAIN_ACTION
+            if r["execution_uncertain"]
+            else _REQUIRED_ACTION.get(r["status"], "cho_attention")
+        )
         out.append(
             {
                 "task_id": r["task_id"],
@@ -169,10 +283,13 @@ def queue_view(db: Database) -> list[dict]:
                 "objective": (r["objective"] or "")[:160],
                 "harness": employees.get(r["assigned_employee_id"], "none"),
                 "native_execution_id": r["remote_id"] or progress.get("remote_id"),
+                "attempt": r["attempt"],
                 "last_native_state": r["last_native_state"] or progress.get("native_state"),
                 "last_observed_at": last["occurred_at"] if last else None,
                 "blocker": r["blocker"],
-                "required_action": _REQUIRED_ACTION.get(r["status"], "cho_attention"),
+                "execution_uncertain": bool(r["execution_uncertain"]),
+                "uncertain_reason": r["uncertain_reason"],
+                "required_action": required,
             }
         )
     return out

@@ -1,5 +1,7 @@
 """G14 cross-harness delegation: synthetic qualification of the full protocol."""
 
+import json
+
 import anyio
 import httpx
 import pytest
@@ -139,7 +141,7 @@ def test_owner_dispatch_and_result_delivery(tmp_path) -> None:
     tasks = db.conn.execute(
         "SELECT status, requested_by FROM tasks WHERE task_id = ?", (result["task_id"],)
     ).fetchone()
-    assert tasks["status"] == "running" and tasks["requested_by"] == "employee.tailor"
+    assert tasks["status"] == "dispatched" and tasks["requested_by"] == "employee.tailor"  # C-H2
     # result retrieval completes the lifecycle and stores the output
     from pixel_startup.capabilities.delegation import make_result_retriever
 
@@ -236,14 +238,19 @@ def test_restart_reconciliation_never_invents_outcomes(tmp_path) -> None:
     row = fresh.conn.execute(
         "SELECT status FROM tasks WHERE task_id = ?", (dispatched["task_id"],)
     ).fetchone()
-    assert row["status"] == "running"  # persisted across restart
-    # unacknowledged dispatch never silently becomes success
+    assert row["status"] == "dispatched"  # persisted across restart
+    # unacknowledged dispatch never silently becomes success OR cancellation
     report = reconcile_stale(fresh)
     assert isinstance(report["reconciled"], list)
-    running = fresh.conn.execute(
+    stale = fresh.conn.execute(
         "SELECT status FROM tasks WHERE task_id = ?", (dispatched["task_id"],)
     ).fetchone()["status"]
-    assert running in ("running", "cancelled")  # uncertain until harness answers
+    assert stale == "dispatched"  # C-H1: local cancel proves nothing; uncertain
+    # the outcome-uncertainty facet is on the row for the CHO queue
+    row_payload = fresh.conn.execute(
+        "SELECT payload FROM tasks WHERE task_id = ?", (dispatched["task_id"],)
+    ).fetchone()["payload"]
+    assert json.loads(row_payload).get("execution_uncertain") is True
     fresh.close()
 
 
@@ -402,7 +409,7 @@ def test_approved_plan_generates_plan_then_dispatches(tmp_path) -> None:
     status = db.conn.execute(
         "SELECT status FROM tasks WHERE task_id = ?", (result["task_id"],)
     ).fetchone()["status"]
-    assert status == "running" and hermes.submissions == 1
+    assert status == "dispatched" and hermes.submissions == 1  # C-H2
 
 
 # --- G23-3b: verify-before-done (independent re-poll; NEVER a re-dispatch) -------

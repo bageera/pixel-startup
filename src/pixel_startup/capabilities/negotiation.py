@@ -13,6 +13,7 @@ Persisted in provider_records (migration 8); verified history survives restart;
 transitions validated against a legality map.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -65,7 +66,7 @@ LIFECYCLE_TRANSITIONS: dict[str, set[str]] = {
     },
     "configured_unverified": {"verification_pending", "verified", "unavailable", "revoked"},
     "verification_pending": {"verified", "configuration_required", "unavailable", "revoked"},
-    "verified": {"degraded", "unavailable", "revoked"},
+    "verified": {"degraded", "configured_unverified", "unavailable", "revoked"},
     "degraded": {"verified", "unavailable", "revoked"},
     "unavailable": {
         "discovered",
@@ -236,11 +237,65 @@ class ProviderLifecycleStore:
         return state
 
 
+def _config_revision(fields: list[tuple[str, bool]]) -> str:
+    """D0 C-H3: nonsecret configuration revision = sha1 over sorted
+    (ENV KEY NAME, presence) pairs. Never hashes or carries values."""
+    return hashlib.sha1(json.dumps(sorted(fields), separators=(",", ":")).encode()).hexdigest()[:10]
+
+
+def _harness_config_revision(harness_manifest: dict[str, Any]) -> str:
+    # A harness may report its own nonsecret change indicator (D2 facet).
+    # Otherwise the revision derives from required-configuration KEY NAMES
+    # and presence only - never from values.
+    reported = harness_manifest.get("config_revision")
+    if isinstance(reported, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", reported):
+        return reported
+    fields = [
+        (c["key"], bool(c.get("present")))
+        for c in (harness_manifest.get("required_configuration") or [])
+        if isinstance(c, dict) and c.get("key")
+    ]
+    return _config_revision(fields)
+
+
+def _provider_revision(
+    requirement: dict[str, Any],
+    present_env: set[str],
+    harness_manifests: dict[str, dict[str, Any]],
+) -> str:
+    """Nonsecret per-provider revision: the provider's catalog-required env
+    KEY NAMES + matched credential-ref patterns (presence-keyed), combined
+    with each harness manifest's change indicator. Values never enter."""
+    provider = str(requirement.get("provider") or "")
+    fields: list[tuple[str, bool]] = []
+    entry = catalog.entry(provider)
+    if entry:
+        for f in entry.get("required_config", []) or []:
+            if isinstance(f, dict) and f.get("key"):
+                fields.append((f["key"], f["key"] in present_env))
+        for ref in entry.get("credential_refs", []) or []:
+            pattern = ref.get("pattern") if isinstance(ref, dict) else None
+            if not pattern:
+                continue
+            try:
+                rx = re.compile(pattern)
+            except re.error:
+                continue
+            for key in present_env:
+                if rx.match(key):
+                    fields.append((key, True))
+    for hname in sorted(harness_manifests):
+        fields.append(
+            (f"harness:{hname}:{_harness_config_revision(harness_manifests[hname])}", True)
+        )
+    return _config_revision(fields)
+
+
 def openclaw_manifest(adapter: Any) -> dict[str, Any]:
     """Capability manifest for the OpenClaw harness, probed fresh each call."""
     probe = adapter.probe_models()
     online = probe.get("state") == "running"
-    return {
+    manifest = {
         "harness": "openclaw",
         "supported_capabilities": [
             {
@@ -270,12 +325,16 @@ def openclaw_manifest(adapter: Any) -> dict[str, Any]:
             "freshness": "probed at negotiation time",
         },
     }
+    revision = probe.get("config_revision")
+    if isinstance(revision, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", revision):
+        manifest["config_revision"] = revision  # D0 C-H3: harness-reported, nonsecret
+    return manifest
 
 
 def hermes_manifest(adapter: Any) -> dict[str, Any]:
     probe = adapter.probe()
     online = bool(probe.get("online"))
-    return {
+    manifest = {
         "harness": "hermes",
         "supported_capabilities": [
             {
@@ -301,6 +360,10 @@ def hermes_manifest(adapter: Any) -> dict[str, Any]:
             "freshness": "probed at negotiation time",
         },
     }
+    revision = probe.get("config_revision")
+    if isinstance(revision, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", revision):
+        manifest["config_revision"] = revision  # D0 C-H3: harness-reported, nonsecret
+    return manifest
 
 
 def requirement_manifest(body: dict[str, Any]) -> dict[str, Any]:
@@ -490,10 +553,11 @@ def make_negotiator(db, audit, harness_adapters: dict[str, Any]):
             harnesses["openclaw"] = openclaw_manifest(openclaw)
         if hermes is not None:
             harnesses["hermes"] = hermes_manifest(hermes)
+        present_env = {key for key in os.environ if _CRED_NAME.match(key)}
         result = negotiate(
             requirement,
             harnesses=harnesses,
-            present_env={key for key in os.environ if _CRED_NAME.match(key)},
+            present_env=present_env,
             approvals=approvals_for,
         )
         db.conn.execute(
@@ -517,6 +581,15 @@ def make_negotiator(db, audit, harness_adapters: dict[str, Any]):
         store.create(provider_id, scope=requirement["scope"])
         prev = store.get(provider_id)
         assert prev is not None  # create() guarantees the row
+        # D0 C-H3: nonsecret revision evidence. A changed revision (key
+        # presence change or harness-reported change indicator) invalidates
+        # the provider's existing verification WITHOUT regenerating any
+        # bootstrap task (stable identity, changing evidence freshness are
+        # separate concerns) and without erasing evidence history.
+        revision = _provider_revision(requirement, present_env, harnesses)
+        prev_dims = prev["dimensions"]
+        prev_ver = prev["verification"]
+        old_rev = prev_ver.get("config_revision")
         dims = {
             "capability_support": result["result"] != "unknown",
             "configuration": result["result"]
@@ -526,9 +599,44 @@ def make_negotiator(db, audit, harness_adapters: dict[str, Any]):
             "presence": any(h.get("current_availability") for h in harnesses.values()),
             "checked_at": _now_iso(),
         }
+        verification_patch: dict[str, Any] | None = None
+        if old_rev and old_rev != revision and prev_dims.get("verification_freshness"):
+            dims["verification_freshness"] = False  # evidence now stale
+            verification_patch = {
+                **prev_ver,
+                "config_revision": revision,
+                "stale_reason": f"nonsecret configuration revision changed {old_rev} -> {revision}",
+                "stale_events": [
+                    *(prev_ver.get("stale_events") or []),
+                    {"from": old_rev, "to": revision, "at": _now_iso()},
+                ],
+            }
         cur = prev["state"]
-        for step in legal_path(cur, state):
-            store.transition(provider_id, step, dimensions=dims if step == state else None)
+        target_state = (
+            "configured_unverified" if verification_patch and cur == "verified" else state
+        )
+        walked = (
+            [target_state]
+            if target_state in LIFECYCLE_TRANSITIONS.get(cur, set())
+            else legal_path(cur, target_state)
+        )
+        if walked:
+            for step in walked:
+                store.transition(
+                    provider_id,
+                    step,
+                    dimensions=dims if step == target_state else None,
+                    verification=verification_patch if step == target_state else None,
+                )
+        else:
+            # same-state repeat (or no legal move): persist dims and any
+            # staleness patch now - evidence merge, never erase
+            store.transition(
+                provider_id,
+                cur,
+                dimensions=dims,
+                **({"verification": verification_patch} if verification_patch else {}),
+            )
         _audit_event(
             audit,
             action="federation.negotiate",
