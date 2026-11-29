@@ -94,6 +94,18 @@ class HermesHomeAdapter:
             for name, p in (gateway_file or {}).get("platforms", {}).items()
             if isinstance(p, dict) and p.get("state") == "connected"
         }
+        # D8: a harness may also claim a suggested SCOPE per platform. The
+        # claim is a PROPOSAL - it never changes the organizational scope of
+        # the record, and household proposals additionally need the CHO's
+        # household decision (carried blocker). Junk/unknown enums drop.
+        _SCOPES = ("company", "household", "unclassified")
+        platform_scope_suggestions = {
+            name: p["suggested_scope"]
+            for name, p in (gateway_file or {}).get("platforms", {}).items()
+            if isinstance(p, dict)
+            and p.get("state") == "connected"
+            and p.get("suggested_scope") in _SCOPES
+        }
         return {
             "home": str(self.home),
             "online": gateway_running or bool(live_sessions),
@@ -104,6 +116,7 @@ class HermesHomeAdapter:
             },
             "platforms": platforms,
             "platform_operations": platform_operations,
+            "platform_scope_suggestions": platform_scope_suggestions,
             "sessions": live_sessions,
             "profiles": self.profiles(),
         }

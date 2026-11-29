@@ -245,16 +245,21 @@ _RESOURCE_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 
 def resources_facet(
-    platforms: list[str] | None, operations: dict[str, list[str]] | None = None
+    platforms: list[str] | None,
+    operations: dict[str, list[str]] | None = None,
+    scope_suggestions: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """D2: harness-reported existing-resource facet (owner §4) from connected
     platform names. Each entry is the harness's own claim that a service is
     configured; credential status, operations and suggested scope are unknown
     until the harness reports them - discovery invents nothing and carries no
     values (raw credentials live harness-side only). D7: harness-claimed
-    available operations ride as AWARENESS (names only, sanitized) — listing
-    an operation never authorizes executing it."""
+    available operations ride as AWARENESS (names only, sanitized). D8: scope
+    suggestions ride as PROPOSALS only - suggesting a scope never applies it
+    (organizational scope of the record stays company; household additionally
+    needs the CHO's household decision)."""
     op_map = operations or {}
+    scope_map = scope_suggestions or {}
     return [
         {
             "provider": name,
@@ -262,7 +267,7 @@ def resources_facet(
             "credential_status": "unknown",
             "verification": "unverified",
             "operations": sorted(op_map.get(name) or []),
-            "suggested_scope": "unclassified",  # proposal until CHO reconciliation
+            "suggested_scope": scope_map.get(name, "unclassified"),  # proposal only
             "office_authorization": "required",
         }
         for name in (platforms or [])
@@ -417,7 +422,11 @@ def hermes_manifest(adapter: Any) -> dict[str, Any]:
         "complete" if probe.get("gateway", {}).get("state") == "running" else "unavailable"
     )
     manifest["resources"] = (
-        resources_facet(probe.get("platforms"), probe.get("platform_operations"))
+        resources_facet(
+            probe.get("platforms"),
+            probe.get("platform_operations"),
+            probe.get("platform_scope_suggestions"),
+        )
         if manifest["discovery_status"] == "complete"
         else []
     )

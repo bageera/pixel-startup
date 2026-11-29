@@ -32,7 +32,7 @@ class HermesExploding:
 
 def _hermes_home(tmp_path, platforms: dict) -> HermesHomeAdapter:
     home = tmp_path / "hermes-home"
-    home.mkdir()
+    home.mkdir(exist_ok=True)
     (home / "gateway_state.json").write_text(
         json.dumps({"gateway_state": "running", "pid": os.getpid(), "platforms": platforms})
     )
