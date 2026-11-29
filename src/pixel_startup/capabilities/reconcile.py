@@ -81,6 +81,7 @@ def _facts_digest(entry: dict[str, Any]) -> str:
         f"config:{entry.get('configuration')}",
         f"credential:{entry.get('credential_status')}",
         f"scope:{entry.get('suggested_scope')}",
+        f"instance:{entry.get('instance')}",  # E2: identity evidence
         f"authorization:{entry.get('office_authorization')}",
         f"ops:{','.join(sorted(entry.get('operations') or []))}",
     ]
@@ -202,6 +203,8 @@ def discover_resources(
                 # authorized row that produced it (audit trail anchor)
                 "evidence_ref": f"task:{task_id}",
                 "suggested_scope_proposal": entry["suggested_scope"],  # D8: proposal only
+                # E2: harness-claimed instance discriminator (evidence only)
+                "instance_claimed": entry.get("instance"),
                 "office_authorization": entry["office_authorization"],
                 "credential_status_reported": entry["credential_status"],
                 "operations_reported": entry["operations"],

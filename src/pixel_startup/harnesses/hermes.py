@@ -106,6 +106,17 @@ class HermesHomeAdapter:
             and p.get("state") == "connected"
             and p.get("suggested_scope") in _SCOPES
         }
+        # E2: a harness may claim a resource INSTANCE discriminator (slug) so
+        # independent instances of one provider family are distinguishable;
+        # claims are evidence only — records are never merged on name alone.
+        platform_instances = {
+            name: p["instance"]
+            for name, p in (gateway_file or {}).get("platforms", {}).items()
+            if isinstance(p, dict)
+            and p.get("state") == "connected"
+            and isinstance(p.get("instance"), str)
+            and re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", p["instance"])
+        }
         return {
             "home": str(self.home),
             "online": gateway_running or bool(live_sessions),
@@ -117,6 +128,7 @@ class HermesHomeAdapter:
             "platforms": platforms,
             "platform_operations": platform_operations,
             "platform_scope_suggestions": platform_scope_suggestions,
+            "platform_instances": platform_instances,
             "sessions": live_sessions,
             "profiles": self.profiles(),
         }

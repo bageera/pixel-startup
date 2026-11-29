@@ -23,6 +23,7 @@ _ENTRY_KEYS = {
     "verification",
     "operations",
     "suggested_scope",
+    "instance",  # E2: harness-claimed identity discriminator (may be None)
     "office_authorization",
 }
 
@@ -44,6 +45,7 @@ def _entry(name: str) -> dict:
         "verification": "unverified",
         "operations": [],
         "suggested_scope": "unclassified",
+        "instance": None,  # E2: no instance claimed by fixtures
         "office_authorization": "required",
     }
 
