@@ -174,6 +174,9 @@ def discover_resources(
                 "authorization": False,  # organizational authorization required
                 "credential_availability": False,  # unknown until harness reports it
                 "checked_at": _now(),
+                # D5: durable correlation — every record points back to the
+                # authorized row that produced it (audit trail anchor)
+                "evidence_ref": f"task:{task_id}",
                 "suggested_scope_proposal": entry["suggested_scope"],  # D8: proposal only
                 "office_authorization": entry["office_authorization"],
                 "credential_status_reported": entry["credential_status"],
