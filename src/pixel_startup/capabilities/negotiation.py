@@ -123,6 +123,14 @@ _OWNERS: dict[str, str | None] = {
     "task.execute": "openclaw",
     "email.check": None,  # office-executed read path (owner session / python adapter)
     "email.read": None,
+    # G35-G: read capabilities registered for context resolution (G4) -
+    # retrieval rides the SAME one-owner policy; approvals stay capability-exact
+    "messaging.history": "openclaw",
+    "messaging.search": "openclaw",
+    "project.read": "openclaw",
+    "documents.read": "openclaw",
+    "accounting.read": "openclaw",
+    "knowledge.read": "openclaw",
 }
 
 

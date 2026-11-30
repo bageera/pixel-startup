@@ -105,7 +105,14 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
         "office_supported": True,
         "office_adapter": "mattermost",
         "harness_executable": False,
-        "operation_categories": ["messaging.post"],
+        # G35-G: read categories registered for context resolution; approvals
+        # stay capability-exact per capability and one owner per capability
+        "operation_categories": [
+            "messaging.post",
+            "messaging.history",
+            "messaging.search",
+            "messaging.thread",
+        ],
         "required_config": [
             _f("MATTERMOST_URL", "server url"),
             _f("MATTERMOST_TOKEN", "bot token", required=True),

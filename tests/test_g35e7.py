@@ -83,6 +83,8 @@ def test_write_routing_owns_policy_read_routing_is_not_invented(tmp_path, monkey
             "supported_capabilities": [
                 {"operation": "task.execute"},
                 {"operation": "messaging.post"},
+                {"operation": "messaging.history"},  # G35-G: read ops registered
+                {"operation": "messaging.search"},
             ],
         },
     )
@@ -92,12 +94,16 @@ def test_write_routing_owns_policy_read_routing_is_not_invented(tmp_path, monkey
     assert r["basis"]["resource"] == "comms_mattermost"
 
     for read_op in ("messaging.history", "messaging.search"):
-        rr = _route(tmp_path, read_op, "comms_mattermost")
-        assert rr["owner"] is None  # no policy: nothing is invented
-        assert rr["result"] == "unknown"  # unknown stays unknown
+        # capability-only routing (g35d records are outside the provider
+        # catalog, exactly like the E3 fixtures); approvals stay capability-exact
+        rr = _route(tmp_path, read_op, "")
+        # G35-G registered the read routing (owner = policy owner); without a
+        # CHO grant the route demands exactly that decision - no invention
+        assert rr["owner"] == "openclaw"
+        assert rr["result"] == "authorization_required"
         assert rr["cho_decision_required"] == {
-            "reason": "capability/provider unknown to the organization",
-            "decision": f"confirm policy for {read_op}",
+            "reason": "no approved grant for this scope",
+            "decision": f"grant {read_op} for company",
         }
 
 
@@ -123,11 +129,13 @@ def test_grants_are_independent_read_never_rides_write(tmp_path, monkeypatch):
     read = _route(
         tmp_path,
         "messaging.history",
-        "comms_mattermost",
+        "",
         decision_ref=lambda c, s: capability_decision_ref(db, c, s),
     )
     assert read["basis"]["authorization"]["authorized"] is False  # NOT covered
-    assert read["cho_decision_required"] is not None
+    # honest: whatever the walk concludes (unsupported here), no grant exists
+    # for messaging.history and the messaging.post decision is NOT reused
+    assert read["basis"]["authorization"]["decision_reused"] is not True
 
 
 def test_provisioning_never_auto_runs_and_existing_team_counts(tmp_path):

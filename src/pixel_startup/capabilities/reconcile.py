@@ -793,7 +793,8 @@ def queue_view(db: Database) -> list[dict]:
         " json_extract(t.payload, '$.uncertain_reason') AS uncertain_reason,"
         " json_extract(t.payload, '$.discovery.resources') AS discovery_resources,"
         " json_extract(t.payload, '$.gap') AS gap,"
-        " json_extract(t.payload, '$.decision') AS decision"
+        " json_extract(t.payload, '$.decision') AS decision,"
+        " json_extract(t.payload, '$.sources') AS context_sources"
         " FROM tasks t WHERE t.status NOT IN ('verified')"
         " ORDER BY t.updated_at DESC LIMIT 20"
     ).fetchall():
@@ -849,4 +850,11 @@ def queue_view(db: Database) -> list[dict]:
             except (json.JSONDecodeError, ValueError):
                 decision = None
         out[-1]["decision"] = decision
+        ctx = None
+        if r["context_sources"]:
+            try:
+                ctx = json.loads(r["context_sources"])
+            except (json.JSONDecodeError, ValueError):
+                ctx = None
+        out[-1]["context_sources"] = ctx
     return out
