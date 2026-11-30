@@ -139,15 +139,24 @@ def qualified_model(
     return None
 
 
-def charge(db: Database, scope: str, tier: str, tokens: int, ref: str) -> str:
+def charge(
+    db: Database, scope: str, tier: str, tokens: int, ref: str, policy: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Every inference cost is durable evidence (M8); anything not measured
-    stays unknown — we never fabricate an emission number."""
+    stays unknown — we never fabricate an emission number. When a policy is
+    supplied, the charge IS the reservation: the budget check happens at
+    settlement, so distinct concurrent refs are serialized by SQLite and
+    cannot overdraw the budget together."""
     from pixel_startup.persistence.store import TaskStore
 
+    if policy and tier == "local" and policy.get("local_token_budget") is not None:
+        room = int(policy["local_token_budget"]) - _spent(db, scope, "local")
+        if tokens > room:
+            return {"charged": False, "reason": f"budget exceeded: needs {tokens}, room {room}"}
     uid = "usage." + _sha(f"{ref}|{tier}|{tokens}|{scope}")
     tasks = TaskStore(db)
     if tasks.get(uid) is not None:
-        return uid
+        return {"charged": True, "usage_id": uid, "already_settled": True}
     tasks.create(
         {
             "task_id": uid,
@@ -162,7 +171,7 @@ def charge(db: Database, scope: str, tier: str, tokens: int, ref: str) -> str:
             },
         }
     )
-    return uid
+    return {"charged": True, "usage_id": uid}
 
 
 def _spent(db: Database, scope: str, tier: str) -> int:

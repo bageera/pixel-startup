@@ -310,8 +310,17 @@ def _nonsecret_revision(reported: Any) -> str | None:
     """D3 boundary: an acceptable harness-reported change indicator is a short
     LABEL (<=24 chars of [A-Za-z0-9._-]). Credential VALUES are typically long
     opaque strings; anything past that must never ride into persisted evidence
-    verbatim — the revision derives from KEY NAME presence instead."""
-    if isinstance(reported, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,24}", reported):
+    verbatim — the revision derives from KEY NAME presence instead.
+    v1.8.0 RC: credential-shaped label words (password/secret/token/passwd/
+    apikey and obvious placeholder passwords) also drop — the residual
+    'charset-valid label-word secret' gap from G35-N is closed for the known
+    shapes; the field still never carries values (digest path)."""
+    if (
+        isinstance(reported, str)
+        and re.fullmatch(r"[A-Za-z0-9._-]{1,24}", reported)
+        and not re.search(r"pass\w*|secret|token|apikey|key$", reported, re.IGNORECASE)
+        and not re.fullmatch(r"changeme\d*", reported, re.IGNORECASE)
+    ):
         return reported
     return None
 

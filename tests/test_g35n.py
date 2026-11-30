@@ -60,7 +60,7 @@ def test_budget_not_bypassable_by_retries_or_escalation(tmp_path):
     # concurrent/retried charges with the SAME ref settle to ONE row
     a = charge(db, "company", "local", 10, "occ.x")
     b = charge(db, "company", "local", 10, "occ.x")
-    assert a == b
+    assert a["usage_id"] == b["usage_id"] and b["already_settled"] is True
     rows = db.conn.execute("SELECT COUNT(*) c FROM tasks WHERE kind='g35.usage'").fetchone()["c"]
     assert rows == 1
     assert route_semantic(db, RESP, "company", "occ.y", budget_policy=policy)["tier"] == 4
