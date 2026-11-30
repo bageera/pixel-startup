@@ -571,7 +571,8 @@ def queue_view(db: Database) -> list[dict]:
         " json_extract(t.payload, '$.attempt') AS attempt,"
         " json_extract(t.payload, '$.execution_uncertain') AS execution_uncertain,"
         " json_extract(t.payload, '$.uncertain_reason') AS uncertain_reason,"
-        " json_extract(t.payload, '$.discovery.resources') AS discovery_resources"
+        " json_extract(t.payload, '$.discovery.resources') AS discovery_resources,"
+        " json_extract(t.payload, '$.gap') AS gap"
         " FROM tasks t WHERE t.status NOT IN ('verified')"
         " ORDER BY t.updated_at DESC LIMIT 20"
     ).fetchall():
@@ -604,8 +605,8 @@ def queue_view(db: Database) -> list[dict]:
                 "required_action": required,
             }
         )
-        # D9: completed discover steps expose their own recorded inventory -
-        # names/ids from the row's payload only (zero inference)
+        # D9/E8: discover rows carry their recorded inventory; gap rows carry
+        # the configuration dependency - both payload-derived, zero inference
         discovered = None
         if r["discovery_resources"]:
             try:
@@ -613,4 +614,11 @@ def queue_view(db: Database) -> list[dict]:
             except (json.JSONDecodeError, ValueError):
                 discovered = None
         out[-1]["discovery_resources"] = discovered
+        gap = None
+        if r["gap"]:
+            try:
+                gap = json.loads(r["gap"])
+            except (json.JSONDecodeError, ValueError):
+                gap = None
+        out[-1]["gap"] = gap
     return out
