@@ -709,6 +709,13 @@ def route_projection(
             "reason": "no approved grant for this scope",
             "decision": f"grant {capability} for {scope}",
         }
+    elif result["result"] == "unknown":
+        # unknown stays unknown - the CHO surface names the missing POLICY,
+        # inventing neither an owner nor a capability
+        cho = {
+            "reason": "capability/provider unknown to the organization",
+            "decision": f"confirm policy for {capability}",
+        }
     return {
         "requirement": requirement,
         "result": result["result"],
