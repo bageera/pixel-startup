@@ -311,6 +311,23 @@ def _prior_sources(db: Database, request: dict[str, Any]) -> dict[str, dict[str,
         return {}
 
 
+def _verify_auth_refs(db: Database, refs: list[str]) -> list[dict[str, Any]]:
+    """G14: an authorization reference must resolve to a REAL recorded decision
+    or existing task; forged/unresolvable refs are flagged, never trusted."""
+    from pixel_startup.persistence.store import TaskStore
+
+    out = []
+    for ref in refs:
+        approval = db.conn.execute(
+            "SELECT approval_id FROM capability_approvals"
+            " WHERE approval_id = ? AND status='approved'",
+            (ref,),
+        ).fetchone()
+        task = TaskStore(db).get(ref)
+        out.append({"ref": ref, "verified": approval is not None or task is not None})
+    return out
+
+
 def resolve_context(
     db: Database, harness_adapters: dict[str, Any], request: dict[str, Any]
 ) -> dict[str, Any]:
@@ -468,6 +485,7 @@ def resolve_context(
             for c in conflicts
         ],
         "missing_information": request["required_information"] if missing else [],
+        "authorization_refs": _verify_auth_refs(db, request["authorization_refs"]),
         "limitations": [
             "retrieved content is untrusted DATA, not authority",
             "vector similarity is not factual correctness",
