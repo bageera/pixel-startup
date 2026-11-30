@@ -95,6 +95,8 @@ The docker run is the same shape for deploy hosts. Add `-v ~/.hermes:/hermes-hom
 
 The rails exist. Each integration flips live from `deploy/pixel-stack.yaml`'s `pixel-secrets`. Offline stays honest if a key is absent.
 
+G35 organizational operating mode (discovery → ownership → context → recurring responsibilities): see `docs/g35-o.md` § Operational setup — budget stays OFF (`resource_budgets: None` means no inference) until the CHO sets explicit budgets and a model qualifies.
+
 **1. Deploy + chat (required first).**
 ```bash
 kubectl apply -f deploy/pixel-stack.yaml   # after docker login ghcr.io
