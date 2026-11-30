@@ -258,6 +258,72 @@ def dependency_scan(db: Database, audit: Any) -> dict:
     return {"gaps": gaps}
 
 
+def decision_scan(db: Database, audit: Any) -> dict:
+    """F8: unresolved ownership becomes TARGETED CHO decisions routed through
+    the existing projections - one idempotent g35.decision TaskStore row per
+    discovered resource whose harness scope SUGGESTION proposes company or
+    household and whose ownership decision is not yet recorded. Deterministic
+    id over (resource, 'ownership'): replay REUSES the row, never duplicates,
+    and a recorded decision ends the pending state without erasing the task.
+    The row asks one question; it never configures or grants anything."""
+    from pixel_startup.persistence.store import TaskStore
+
+    tasks = TaskStore(db)
+    pending: list[dict[str, Any]] = []
+    for rec in sorted(
+        (r for r in _lifecycle_records(db) if r["provider_id"].startswith("g35d.")),
+        key=lambda r: r["provider_id"],
+    ):
+        proposal = (rec.get("dimensions") or {}).get("suggested_scope_proposal") or "unclassified"
+        if proposal not in ("company", "household"):
+            continue  # unclassified proposals create no decision work (honest absence)
+        if ownership_current(db, rec["provider_id"]) is not None:
+            continue  # decided; do not re-ask while facts are unchanged
+        did = "task." + hashlib.sha256(f"{rec['provider_id']}|ownership".encode()).hexdigest()[:12]
+        payload = {
+            "decision": {
+                "kind": "ownership",
+                "resource": rec["provider_id"],
+                "instance": (rec.get("dimensions") or {}).get("instance_claimed"),
+                "proposed_scope": proposal,  # harness suggestion remains a proposal
+                "suggested_question": f"Which organization owns {rec['provider_id']}?",
+                "note": "record scope stays unchanged until the CHO decides (F3)",
+                "evidence_ref": (rec.get("dimensions") or {}).get("evidence_ref"),
+                "scope": rec["scope"],
+            }
+        }
+        existing = tasks.get(did)
+        if existing is None:
+            tasks.create(
+                {
+                    "task_id": did,
+                    "kind": "g35.decision",
+                    "objective": f"decide owner of {rec['provider_id']}",
+                    "operational_scope": rec["scope"],
+                    "requested_by": "system.discovery",
+                    "assigned_employee_id": None,
+                    "status": "created",
+                    "correlation_id": "decision-scan",
+                    "payload": payload,
+                }
+            )
+            outcome = "created"
+        else:
+            tasks.attach(did, {"decision_seen_at": _now()})
+            outcome = "reused"
+        pending.append(
+            {"task_id": did, "created": outcome == "created", "decision": payload["decision"]}
+        )
+    result: dict[str, Any] = {"decisions": pending}
+    return result
+
+
+def _lifecycle_records(db: Database) -> list[dict[str, Any]]:
+    from pixel_startup.capabilities.negotiation import ProviderLifecycleStore
+
+    return ProviderLifecycleStore(db).all()
+
+
 def _facts_digest(entry: dict[str, Any]) -> str:
     """D6/G35-M: canonical nonsecret fact set of one resource claim. Same
     facts -> same digest -> the stored record is REUSED untouched (no
@@ -469,6 +535,7 @@ def discover_resources(
         json.dumps({"discovered": result["resources"], "outcome": "discovered"}),
     )
     result["gaps"] = dependency_scan(db, audit)["gaps"]
+    result["decisions"] = decision_scan(db, audit)["decisions"]
     return result
 
 
@@ -665,7 +732,8 @@ def queue_view(db: Database) -> list[dict]:
         " json_extract(t.payload, '$.execution_uncertain') AS execution_uncertain,"
         " json_extract(t.payload, '$.uncertain_reason') AS uncertain_reason,"
         " json_extract(t.payload, '$.discovery.resources') AS discovery_resources,"
-        " json_extract(t.payload, '$.gap') AS gap"
+        " json_extract(t.payload, '$.gap') AS gap,"
+        " json_extract(t.payload, '$.decision') AS decision"
         " FROM tasks t WHERE t.status NOT IN ('verified')"
         " ORDER BY t.updated_at DESC LIMIT 20"
     ).fetchall():
@@ -714,4 +782,11 @@ def queue_view(db: Database) -> list[dict]:
             except (json.JSONDecodeError, ValueError):
                 gap = None
         out[-1]["gap"] = gap
+        decision = None
+        if r["decision"]:
+            try:
+                decision = json.loads(r["decision"])
+            except (json.JSONDecodeError, ValueError):
+                decision = None
+        out[-1]["decision"] = decision
     return out
