@@ -88,12 +88,12 @@ def test_proxy_passthrough_and_set_cookie(tmp_path, monkeypatch):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), base_url="http://t"
             ) as c:
-                r = await c.get("/api/email/accounts?limit=5")
+                r = await c.get("/api/node-legacy/ping?limit=5")
                 assert r.status_code == 200
                 assert "pixel_session=123.abc" in r.headers.get("set-cookie", "")
                 assert r.headers["content-type"] == "application/json"
         method, url, sent_headers, _ = fake.calls[0]
-        assert method == "GET" and url.endswith("/api/email/accounts?limit=5")
+        assert method == "GET" and url.endswith("/api/node-legacy/ping?limit=5")
         assert "host" not in {k.lower() for k in sent_headers}
 
     anyio.run(drive)
