@@ -90,6 +90,23 @@ def capability_decision_ref(db: Database, capability: str, scope: str) -> str | 
     return row["approval_id"] if row is not None else None
 
 
+# F2: organizational scope lifecycle. Company is active by construction
+# (onboarding never depends on household state); household activation is a
+# standing CHO decision, recorded EXACTLY like every other decision and
+# revocable; 'unclassified' never activates; 'shared' never activates on its
+# own (shared infrastructure inherits per-purpose authorization only).
+_SCOPE_LIFECYCLE = {"company": "active", "household": "inactive", "shared": "decision-only"}
+
+
+def household_active(db: Database) -> bool:
+    return capability_decision_ref(db, "scope.activation", "household") is not None
+
+
+def activate_household(db: Database, requested_by: str = "owner") -> str:
+    """CHO-only, idempotent decision; reuse while valid (E4 semantics)."""
+    return grant_capability_approval(db, "scope.activation", "household", requested_by)
+
+
 class CapabilityExecutor:
     def __init__(
         self,

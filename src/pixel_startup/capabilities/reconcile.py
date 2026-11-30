@@ -72,6 +72,91 @@ async def org_queue(request: Request, _auth: str = Depends(require_auth)) -> Any
 _BOOTSTRAP_DISCOVER_STEP = 2
 
 
+def ownership_current(db: Database, resource: str) -> str | None:
+    """F3: the recorded-and-valid organizational owner scope of a resource."""
+
+    row = _ownership_row(db, resource)
+    return row["scope"] if row is not None else None
+
+
+def ownership_decision(
+    db: Database, resource: str, scope: str, requested_by: str = "owner", audit: Any = None
+) -> str | None:
+    """F3: ONE organizational owner per resource. Repeat decisions with the
+    same scope REUSE the recorded decision (never re-asked); a conflicting
+    scope returns None (use ownership_correction - no silent dual ownership)."""
+    from pixel_startup.capabilities.delegation import _audit
+    from pixel_startup.capabilities.executor import (
+        capability_decision_ref,
+        grant_capability_approval,
+    )
+
+    cap = f"ownership.{resource}"
+    existing_ref = capability_decision_ref(db, cap, scope)
+    if existing_ref is not None:
+        return existing_ref
+    if ownership_current(db, resource) is not None:
+        return None  # conflict: a different owner scope is recorded
+    ref = grant_capability_approval(db, cap, scope, requested_by)
+    _audit(
+        audit,
+        f"ownership.{resource}",
+        json.dumps({"resource": resource, "scope": scope, "outcome": "ownership decided"}),
+    )
+    return ref
+
+
+def ownership_correction(
+    db: Database, resource: str, new_scope: str, audit: Any = None
+) -> str | None:
+    """F3: durable CHO correction - revoke the old owner decision, grant the
+    new one; the correction is audited and the old decision stays history."""
+    from pixel_startup.capabilities.delegation import _audit
+    from pixel_startup.capabilities.executor import (
+        capability_decision_ref,
+        grant_capability_approval,
+        revoke_capability_approval,
+    )
+
+    cap = f"ownership.{resource}"
+    old = ownership_current(db, resource)
+    if old == new_scope:
+        return capability_decision_ref(db, cap, new_scope)
+    if _approved_ref(db, cap):
+        revoke_capability_approval(db, cap, old or "")
+    ref = grant_capability_approval(db, cap, new_scope, "owner")
+    _audit(
+        audit,
+        f"ownership.{resource}",
+        json.dumps(
+            {
+                "resource": resource,
+                "old_scope": old,
+                "scope": new_scope,
+                "outcome": "ownership corrected",
+            }
+        ),
+    )
+    return ref
+
+
+def _ownership_row(db: Database, resource: str):
+    return db.conn.execute(
+        "SELECT scope FROM capability_approvals WHERE capability = ?"
+        " AND status = 'approved' LIMIT 1",
+        (f"ownership.{resource}",),
+    ).fetchone()
+
+
+def _approved_ref(db: Database, capability: str) -> str | None:
+    row = db.conn.execute(
+        "SELECT approval_id FROM capability_approvals WHERE capability = ?"
+        " AND status = 'approved' LIMIT 1",
+        (capability,),
+    ).fetchone()
+    return row["approval_id"] if row is not None else None
+
+
 def dependency_scan(db: Database, audit: Any) -> dict:
     """E6: cross-service dependency awareness over DISCOVERED evidence (not
     live probes). A gap task exists only where a resource CLAIMS a capability
