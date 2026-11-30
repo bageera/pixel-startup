@@ -85,12 +85,14 @@ def record_finding(
     fid = analysis_id(db, purpose, scope, sources, policy_version)
     tasks = TaskStore(db)
     revs = {key: _source_revision(db, key) for key in sorted(sources)}
+    # N-pin: a caller-declared "@" revision is NOT a verified native revision
+    basis = "caller_declared" if any("@" in k for k in sources) else "provider_record"
     block = {
         "analysis_id": fid,
         "purpose": purpose,
         "kind": kind,
         "payload": payload,
-        "sources": [{"key": k, "revision": v} for k, v in revs.items()],
+        "sources": [{"key": k, "revision": v, "revision_basis": basis} for k, v in revs.items()],
         "policy_version": policy_version,
         "contract": CONTRACT_VERSION,
         "stale": False,
@@ -145,7 +147,15 @@ def reuse_findings(
         stale = bool(finding.get("stale")) or changed or not auth_ok
         finding["stale"] = stale
         finding["reusable"] = not stale
-        out.append({"finding_id": row["task_id"], **finding})
+        out.append(
+            {
+                "finding_id": row["task_id"],
+                "sources_uncertainty": any(
+                    s.get("revision_basis") == "caller_declared" for s in finding.get("sources", [])
+                ),
+                **finding,
+            }
+        )
     return out
 
 
