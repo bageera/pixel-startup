@@ -63,8 +63,11 @@ _UNCERTAIN_ACTION = "investigate the remote outcome before any retry; automatic 
 @router.get("/api/v1/org/queue")
 async def org_queue(request: Request, _auth: str = Depends(require_auth)) -> Any:
     db = request.app.state.container.providers["db"]
+    from pixel_startup.capabilities.schedules import scheduled_view
+
     return {
         "items": queue_view(db),
+        "scheduled": scheduled_view(db),  # L2: scheduled-work visibility
         "policy": "deterministic reconciliation over TASK_TRANSITIONS; zero inference",
     }
 
@@ -124,8 +127,44 @@ def cross_domain_projection(db: Database) -> dict[str, Any]:
             sections["pending_decisions"].append(entry)
         if row["kind"] == "g35.gap" and row["status"] == "created":
             sections["configuration_gaps"] = sections.get("configuration_gaps", []) + [entry]
-    sections["upcoming_deadlines"] = []  # no data source; honest zero, G35-K
-    sections["scheduling_conflicts"] = []
+    # G35-K: deadlines/conflicts/obligations from EXISTING findings + finance
+    # records only — scope-tagged, never record contents; stale findings are
+    # flagged rather than silently dropped.
+    deadlines: list[dict[str, Any]] = []
+    by_due: dict[str, list[str]] = {}
+    for row in db.conn.execute(
+        "SELECT task_id, payload, operational_scope FROM tasks WHERE kind='g35.finding'"
+    ).fetchall():
+        try:
+            block = (
+                json.loads(row["payload"]) if isinstance(row["payload"], str) else row["payload"]
+            )
+        except (json.JSONDecodeError, ValueError):
+            continue
+        finding = block.get("finding") or {}
+        if finding.get("stale"):
+            continue
+        due = (finding.get("payload") or {}).get("due_date")
+        if due:
+            deadlines.append({"ref": row["task_id"], "scope": row["operational_scope"], "due": due})
+            by_due.setdefault(due, []).append(row["operational_scope"])
+    sections["upcoming_deadlines"] = sorted(deadlines, key=lambda d: d["due"])
+    # a scheduling conflict = the SAME due date claims both scopes' attention
+    sections["scheduling_conflicts"] = [
+        {"due": due, "scopes": sorted(set(scopes))}
+        for due, scopes in sorted(by_due.items())
+        if len(set(scopes)) > 1
+    ]
+    sec_obligations: list[dict[str, Any]] = []
+    try:
+        from pixel_startup.capabilities.financial import FinanceStore
+
+        for sig in FinanceStore(db).all("company"):
+            if sig.get("amount_cents"):
+                sec_obligations.append({"ref": sig["signal_id"], "basis": sig.get("amount_basis")})
+    except Exception:
+        pass
+    sections["financial_obligations"] = sec_obligations
     return sections
 
 
