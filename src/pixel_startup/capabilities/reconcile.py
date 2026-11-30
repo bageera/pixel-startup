@@ -72,6 +72,105 @@ async def org_queue(request: Request, _auth: str = Depends(require_auth)) -> Any
 _BOOTSTRAP_DISCOVER_STEP = 2
 
 
+def dependency_scan(db: Database, audit: Any) -> dict:
+    """E6: cross-service dependency awareness over DISCOVERED evidence (not
+    live probes). A gap task exists only where a resource CLAIMS a capability
+    state 'missing'; 'unknown' stays honestly unknown - no invented gap. A
+    candidate is another discovered resource claiming the same capability
+    'available' (existing-service-satisfies-missing-service). The scan NEVER
+    performs configuration and never sends test messages; credential reuse is
+    NOT implied across resources. Tasks are durable TaskStore rows (kind
+    g35.gap) with deterministic ids: repeated discovery reuses the same task
+    (E10 #11: no duplicate gap tasks, no repeated analysis)."""
+    from pixel_startup.capabilities.negotiation import ProviderLifecycleStore
+    from pixel_startup.persistence.store import TaskStore
+
+    tasks = TaskStore(db)
+    store = ProviderLifecycleStore(db)
+    records = sorted(
+        (p for p in store.all() if p["provider_id"].startswith("g35d.")),
+        key=lambda r: r["provider_id"],
+    )
+    available: dict[str, list[dict[str, Any]]] = {}
+    for rec in records:
+        for cap, state in (
+            (rec.get("dimensions") or {}).get("capabilities_reported") or {}
+        ).items():
+            if state == "available":
+                available.setdefault(cap, []).append(rec)
+    gaps: list[dict[str, Any]] = []
+    for rec in records:
+        dims = rec.get("dimensions") or {}
+        for cap, state in sorted((dims.get("capabilities_reported") or {}).items()):
+            if state != "missing":
+                continue
+            candidates = [
+                {
+                    "provider_id": c["provider_id"],
+                    "instance": (c.get("dimensions") or {}).get("instance_claimed"),
+                    "evidence_ref": (c.get("dimensions") or {}).get("evidence_ref"),
+                }
+                for c in available.get(cap, [])
+                if c["provider_id"] != rec["provider_id"]
+            ]
+            gap_id = (
+                "task."
+                + hashlib.sha256(f"{rec['provider_id']}|{cap}|{rec['scope']}".encode()).hexdigest()[
+                    :12
+                ]
+            )
+            existing = tasks.get(gap_id)
+            payload = {
+                "gap": {
+                    "required_capability": cap,
+                    "resource": rec["provider_id"],
+                    "instance_claimed": dims.get("instance_claimed"),
+                    "candidate_resources": candidates,
+                    "credential_refs": [],  # decided at configuration (G35-I/J), names only
+                    "authorization": "required: execution-owner capability grant",
+                    "verification": (
+                        "outbound notification verification AFTER configuration (G35-I/J)"
+                    ),
+                    "note": (
+                        "configuration changes and test messages are NOT performed by this"
+                        " scan; candidate credentials do NOT imply relay authorization"
+                    ),
+                    "evidence_ref": dims.get("evidence_ref"),
+                    "scope": rec["scope"],
+                }
+            }
+            if existing is None:
+                tasks.create(
+                    {
+                        "task_id": gap_id,
+                        "kind": "g35.gap",
+                        "objective": f"configure {cap} for {rec['provider_id']}",
+                        "operational_scope": rec["scope"],
+                        "requested_by": "system.discovery",
+                        "assigned_employee_id": None,
+                        "status": "created",
+                        "correlation_id": "dependency-scan",
+                        "payload": payload,
+                    }
+                )
+                outcome = "created"
+            else:
+                tasks.attach(gap_id, {"gap_seen_at": _now()})
+                outcome = "reused"
+            audit.append(
+                {
+                    "event_id": f"gap.{gap_id}",
+                    "occurred_at": _now(),
+                    "actor": "dependency_scan",
+                    "action": "dependency.scan",
+                    "outcome": outcome,
+                    "detail": json.dumps({"task_id": gap_id, **payload}, sort_keys=True),
+                }
+            )
+            gaps.append({"task_id": gap_id, "created": outcome == "created", "gap": payload["gap"]})
+    return {"gaps": gaps}
+
+
 def _facts_digest(entry: dict[str, Any]) -> str:
     """D6/G35-M: canonical nonsecret fact set of one resource claim. Same
     facts -> same digest -> the stored record is REUSED untouched (no
@@ -276,6 +375,7 @@ def discover_resources(
         task_id,
         json.dumps({"discovered": result["resources"], "outcome": "discovered"}),
     )
+    result["gaps"] = dependency_scan(db, audit)["gaps"]
     return result
 
 
