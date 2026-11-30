@@ -107,8 +107,10 @@ def test_changed_capability_only_touches_that_record(tmp_path):
     changed = dict(RECORDS_BASE["openproject"])
     changed["capabilities"] = {"api_access": "available", "smtp": "available"}
     with _discovered_app(tmp_path, RECORDS_BASE, "e9-row-3") as (_, db):
-        rec0 = ProviderLifecycleStore(db).get("g35d.hermes.openproject")
-        assert rec0 is not None
+        store0 = ProviderLifecycleStore(db)
+        rec0 = store0.get("g35d.hermes.openproject")
+        relay0 = store0.get("g35d.hermes.mailrelay")
+        assert rec0 is not None and relay0 is not None
     with _discovered_app(
         tmp_path, {"openproject": changed, "mailrelay": RECORDS_BASE["mailrelay"]}, "e9-row-4"
     ) as (_, db2):
@@ -117,8 +119,10 @@ def test_changed_capability_only_touches_that_record(tmp_path):
         relay = store.get("g35d.hermes.mailrelay")
         assert rec1 is not None and relay is not None
         assert rec1["dimensions"]["facts_hash"] != rec0["dimensions"]["facts_hash"]
-        assert store.get("g35d.hermes.mailrelay") is not None
-        assert relay["dimensions"]["checked_at"] >= rec1["dimensions"]["checked_at"]
+        # D6: unchanged census facts for mailrelay -> record REUSED untouched
+        # (byte-identical facts_hash AND original checked_at, no refresh)
+        assert relay["dimensions"]["facts_hash"] == relay0["dimensions"]["facts_hash"]
+        assert relay["dimensions"]["checked_at"] == relay0["dimensions"]["checked_at"]
         gap_rows = [
             r["task_id"]
             for r in db2.conn.execute("SELECT task_id FROM tasks WHERE kind='g35.gap'").fetchall()
