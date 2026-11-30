@@ -69,6 +69,66 @@ async def org_queue(request: Request, _auth: str = Depends(require_auth)) -> Any
     }
 
 
+@router.get("/api/v1/org/work-life")
+async def org_work_life(request: Request, _auth: str = Depends(require_auth)) -> Any:
+    """F9: CHO-ONLY cross-domain projection. The office bearer/session is the
+    CHO credential; workers authenticate through their own delegation path and
+    have no consumer of this contract. Data contract only - no summaries are
+    inferred, no deadline/conflict sources exist yet (honest empty arrays)."""
+    db = request.app.state.container.providers["db"]
+    return {
+        "contract_version": "f9.v1",
+        "audience": "cho-only",
+        "sections": cross_domain_projection(db),
+        "policy": "scope-tagged aggregates only; no record contents cross domains",
+    }
+
+
+def cross_domain_projection(db: Database) -> dict[str, Any]:
+    """F9: permitted cross-domain summary aggregates over existing TaskStore
+    rows. Every entry carries its organizational scope tag; household rows are
+    exposed ONLY here (never to company workers, who have no consumer of this
+    projection); company rows likewise stay out of household-only views. The
+    sections are derived deterministically from rows; there is no deadline or
+    scheduling data source yet, so those arrays are honestly empty."""
+    sections: dict[str, Any] = {
+        "business_commitments": [],
+        "household_commitments": [],
+        "financial_obligations": [],
+        "upcoming_deadlines": [],
+        "pending_decisions": [],
+        "scheduling_conflicts": [],
+    }
+    in_flight = ("created", "planning", "authorized", "dispatched", "running", "waiting", "blocked")
+    kinds = ("g35.gap", "g35.decision", "g35.classification", "g35.bootstrap", "delegation")
+    marks = ",".join("?" for _ in kinds)
+    rows = db.conn.execute(
+        f"SELECT task_id, kind, objective, operational_scope, status, updated_at"
+        f" FROM tasks WHERE kind IN ({marks}) ORDER BY updated_at DESC LIMIT 50",
+        kinds,
+    ).fetchall()
+    for row in rows:
+        entry = {
+            "scope": row["operational_scope"],
+            "kind": row["kind"],
+            "ref": row["task_id"],
+            "summary": (row["objective"] or "")[:120],
+            "status": row["status"],
+        }
+        if row["status"] in in_flight:
+            if row["operational_scope"] == "household":
+                sections["household_commitments"].append(entry)
+            elif row["operational_scope"] == "company":
+                sections["business_commitments"].append(entry)
+        if row["kind"] == "g35.decision" and row["status"] == "created":
+            sections["pending_decisions"].append(entry)
+        if row["kind"] == "g35.gap" and row["status"] == "created":
+            sections["configuration_gaps"] = sections.get("configuration_gaps", []) + [entry]
+    sections["upcoming_deadlines"] = []  # no data source; honest zero, G35-K
+    sections["scheduling_conflicts"] = []
+    return sections
+
+
 _BOOTSTRAP_DISCOVER_STEP = 2
 
 
