@@ -86,7 +86,7 @@ def test_new_mailbox_creates_only_its_own_classification_work(tmp_path):
     # the discover row for the SECOND replay was reuse-only (facts unchanged
     # for sales; jon's addition changed only that record's digest)
     after = tasks.get("f10-row-1")
-    assert after["status"] == before["status"]
+    assert after is not None and before is not None and after["status"] == before["status"]
 
 
 def _count_cls(db):
