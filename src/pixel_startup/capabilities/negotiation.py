@@ -250,6 +250,7 @@ def resources_facet(
     scope_suggestions: dict[str, str] | None = None,
     instances: dict[str, str] | None = None,
     capabilities: dict[str, dict[str, str]] | None = None,
+    mailboxes: dict[str, list[str]] | None = None,
 ) -> list[dict[str, Any]]:
     """D2: harness-reported existing-resource facet (owner §4) from connected
     platform names. Each entry is the harness's own claim that a service is
@@ -264,6 +265,7 @@ def resources_facet(
     scope_map = scope_suggestions or {}
     instance_map = instances or {}
     caps_map = capabilities or {}
+    mailbox_map = mailboxes or {}
     return [
         {
             "provider": name,
@@ -277,6 +279,8 @@ def resources_facet(
             "instance": instance_map.get(name),
             # E5: per-capability maturity claims (independent states)
             "capabilities": dict(sorted((caps_map.get(name) or {}).items())),
+            # F4: harness-reported mailbox labels (slugs; label evidence only)
+            "mailboxes": sorted(mailbox_map.get(name) or []),
             "office_authorization": "required",
         }
         for name in (platforms or [])
@@ -437,6 +441,7 @@ def hermes_manifest(adapter: Any) -> dict[str, Any]:
             probe.get("platform_scope_suggestions"),
             probe.get("platform_instances"),
             probe.get("platform_capabilities"),
+            probe.get("platform_mailboxes"),
         )
         if manifest["discovery_status"] == "complete"
         else []

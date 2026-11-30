@@ -98,11 +98,12 @@ def ownership_decision(
     if ownership_current(db, resource) is not None:
         return None  # conflict: a different owner scope is recorded
     ref = grant_capability_approval(db, cap, scope, requested_by)
-    _audit(
-        audit,
-        f"ownership.{resource}",
-        json.dumps({"resource": resource, "scope": scope, "outcome": "ownership decided"}),
-    )
+    if audit is not None:
+        _audit(
+            audit,
+            f"ownership.{resource}",
+            json.dumps({"resource": resource, "scope": scope, "outcome": "ownership decided"}),
+        )
     return ref
 
 
@@ -125,18 +126,19 @@ def ownership_correction(
     if _approved_ref(db, cap):
         revoke_capability_approval(db, cap, old or "")
     ref = grant_capability_approval(db, cap, new_scope, "owner")
-    _audit(
-        audit,
-        f"ownership.{resource}",
-        json.dumps(
-            {
-                "resource": resource,
-                "old_scope": old,
-                "scope": new_scope,
-                "outcome": "ownership corrected",
-            }
-        ),
-    )
+    if audit is not None:
+        _audit(
+            audit,
+            f"ownership.{resource}",
+            json.dumps(
+                {
+                    "resource": resource,
+                    "old_scope": old,
+                    "scope": new_scope,
+                    "outcome": "ownership corrected",
+                }
+            ),
+        )
     return ref
 
 
@@ -269,6 +271,7 @@ def _facts_digest(entry: dict[str, Any]) -> str:
         f"authorization:{entry.get('office_authorization')}",
         f"ops:{','.join(sorted(entry.get('operations') or []))}",
         "caps:" + json.dumps(dict(sorted((entry.get("capabilities") or {}).items()))),  # E5
+        f"mailboxes:{','.join(sorted(entry.get('mailboxes') or []))}",  # F4
     ]
     return hashlib.sha1(json.dumps(facts).encode()).hexdigest()[:10]
 
@@ -396,6 +399,8 @@ def discover_resources(
                 # E5: harness-reported per-capability maturity (independent
                 # states; e.g. api available while smtp unknown)
                 "capabilities_reported": dict(sorted((entry.get("capabilities") or {}).items())),
+                # F4: harness-reported mailbox labels (identity labels only)
+                "mailboxes_reported": list(entry.get("mailboxes") or []),
             }
             store.create(provider_id, scope="company")
             prev = store.get(provider_id)

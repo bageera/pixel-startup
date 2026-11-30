@@ -25,6 +25,7 @@ _ENTRY_KEYS = {
     "suggested_scope",
     "instance",  # E2: harness-claimed identity discriminator (may be None)
     "capabilities",  # E5: per-capability maturity claims (may be empty)
+    "mailboxes",  # F4: harness-reported mailbox labels (may be empty)
     "office_authorization",
 }
 
@@ -48,6 +49,7 @@ def _entry(name: str) -> dict:
         "suggested_scope": "unclassified",
         "instance": None,  # E2: no instance claimed by fixtures
         "capabilities": {},  # E5: no capability states claimed by fixtures
+        "mailboxes": [],  # F4: no mailbox labels claimed by fixtures
         "office_authorization": "required",
     }
 

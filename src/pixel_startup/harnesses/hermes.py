@@ -135,6 +135,18 @@ class HermesHomeAdapter:
                 and isinstance(p.get("capabilities"), dict)
             )
         }
+        # F4: harness may report MAILBOX LABELS it sees on an email platform
+        # (slugs only, no addresses, no credentials). Provider access never
+        # implies mailbox access - each label gets its own ownership decision.
+        platform_mailboxes = {
+            name: sorted(
+                slug
+                for slug in (p.get("mailboxes") or [])
+                if isinstance(slug, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", slug)
+            )
+            for name, p in (gateway_file or {}).get("platforms", {}).items()
+            if isinstance(p, dict) and p.get("state") == "connected"
+        }
         return {
             "home": str(self.home),
             "online": gateway_running or bool(live_sessions),
@@ -148,6 +160,7 @@ class HermesHomeAdapter:
             "platform_scope_suggestions": platform_scope_suggestions,
             "platform_instances": platform_instances,
             "platform_capabilities": platform_capabilities,
+            "platform_mailboxes": platform_mailboxes,
             "sessions": live_sessions,
             "profiles": self.profiles(),
         }
