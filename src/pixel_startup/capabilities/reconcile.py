@@ -272,6 +272,7 @@ def _facts_digest(entry: dict[str, Any]) -> str:
         f"ops:{','.join(sorted(entry.get('operations') or []))}",
         "caps:" + json.dumps(dict(sorted((entry.get("capabilities") or {}).items()))),  # E5
         f"mailboxes:{','.join(sorted(entry.get('mailboxes') or []))}",  # F4
+        f"teams:{','.join(sorted(entry.get('teams') or []))}",  # F6
     ]
     return hashlib.sha1(json.dumps(facts).encode()).hexdigest()[:10]
 
@@ -401,6 +402,8 @@ def discover_resources(
                 "capabilities_reported": dict(sorted((entry.get("capabilities") or {}).items())),
                 # F4: harness-reported mailbox labels (identity labels only)
                 "mailboxes_reported": list(entry.get("mailboxes") or []),
+                # F6: harness-reported team labels (identity labels only)
+                "teams_reported": list(entry.get("teams") or []),
             }
             store.create(provider_id, scope="company")
             prev = store.get(provider_id)

@@ -147,6 +147,18 @@ class HermesHomeAdapter:
             for name, p in (gateway_file or {}).get("platforms", {}).items()
             if isinstance(p, dict) and p.get("state") == "connected"
         }
+        # F6: harness may report TEAM LABELS on a platform (slugs only).
+        # Channel names never imply authorization - each team gets its own
+        # ownership decision; instance access never implies team access.
+        platform_teams = {
+            name: sorted(
+                slug
+                for slug in (p.get("teams") or [])
+                if isinstance(slug, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", slug)
+            )
+            for name, p in (gateway_file or {}).get("platforms", {}).items()
+            if isinstance(p, dict) and p.get("state") == "connected"
+        }
         return {
             "home": str(self.home),
             "online": gateway_running or bool(live_sessions),
@@ -161,6 +173,7 @@ class HermesHomeAdapter:
             "platform_instances": platform_instances,
             "platform_capabilities": platform_capabilities,
             "platform_mailboxes": platform_mailboxes,
+            "platform_teams": platform_teams,
             "sessions": live_sessions,
             "profiles": self.profiles(),
         }
