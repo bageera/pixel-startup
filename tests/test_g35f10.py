@@ -76,7 +76,6 @@ def test_new_mailbox_creates_only_its_own_classification_work(tmp_path):
     tasks = TaskStore(db)
     before = tasks.get("f10-row-1")
     r1 = classify(db, f"{MAIL}.mailbox.sales", "m1", POLICY)
-    n_after_sales = _count_cls(db)
     # a NEW mailbox arrives; the classification work stays scoped to it
     _discovered(db, tmp_path, "f10-row-2", _mailboxes("sales", "jon"))
     r2 = classify(db, f"{MAIL}.mailbox.jon", "j1", POLICY)
@@ -142,7 +141,7 @@ def test_revocation_stops_further_access_and_restarts_preserve_decisions(tmp_pat
     from pixel_startup.capabilities.reconcile import ownership_current, ownership_decision
 
     db = _db(tmp_path)
-    ref = ownership_decision(db, "g35d.hermes.mattermost", "company")
+    assert ownership_decision(db, "g35d.hermes.mattermost", "company")  # CHO decides
     grant_capability_approval(db, "messaging.post", "company", "owner")
     assert capability_decision_ref(db, "messaging.post", "company") is not None
     # revoking the OWNERSHIP decision: access decisions for that context are
