@@ -55,7 +55,7 @@ def decode_str(s):
     return "".join(result)
 
 try:
-    m = imaplib.IMAP4_SSL(os.environ["IMAP_HOST"], int(os.environ["IMAP_PORT"]))
+    m = imaplib.IMAP4_SSL(os.environ["IMAP_HOST"], int(os.environ["IMAP_PORT"]), timeout=15)
     m.login(os.environ["EMAIL_USER"], os.environ["EMAIL_PASS"])
     m.select('"INBOX"', readonly=True)
     status, data = m.search(None, "ALL")
@@ -95,7 +95,7 @@ except Exception as e:
 _READ_SCRIPT = """import imaplib, email, json, os
 
 try:
-    m = imaplib.IMAP4_SSL(os.environ["IMAP_HOST"], int(os.environ["IMAP_PORT"]))
+    m = imaplib.IMAP4_SSL(os.environ["IMAP_HOST"], int(os.environ["IMAP_PORT"]), timeout=15)
     m.login(os.environ["EMAIL_USER"], os.environ["EMAIL_PASS"])
     m.select('"INBOX"', readonly=True)
     status, msg_data = m.fetch(os.environ["MESSAGE_ID"], "(BODY.PEEK[])")
@@ -166,7 +166,7 @@ def _imap_runner(host: str, port: str, script: str, env_vars: dict[str, str]) ->
         # Demo/local mailboxes run plain IMAP (GreenMail et al); prod stays SSL.
         if (os.environ.get("EMAIL_IMAP_TLS") or "1") in ("0", "false", "False"):
             return imaplib.IMAP4(host, int(port))
-        return imaplib.IMAP4_SSL(host, int(port))
+        return imaplib.IMAP4_SSL(host, int(port), timeout=15)
 
     conn = _imap_conn(host, port)
     try:
@@ -273,7 +273,7 @@ class EmailInboxAdapter:
         if not (host and user and pwd):
             return {"online": False}
         try:
-            m = imaplib.IMAP4_SSL(host, port)
+            m = imaplib.IMAP4_SSL(host, port, timeout=15)
             m.login(user, pwd)
             m.logout()
             return {"online": True}

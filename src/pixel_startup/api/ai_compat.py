@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import anyio
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -57,6 +58,19 @@ def _nav_system_prompt(request: Request) -> str:
         "If they name a room that is not in the list, pick the closest available room.\n"
         'If they say wait/stay, add "wait": true; if they say sit/chair, add "sit": true.\n'
         "Write NOTHING MORE than raw JSON, without code block markdown."
+    )
+
+
+def _blocking_chat(request: Request, messages: list[dict]) -> dict:
+    """invoke_provider is a SYNC call (httpx client, up to CHAT_TIMEOUT_SECONDS)
+    — it must ALWAYS run off the event loop: an `async def` route calling this
+    directly froze the whole office for the LLM duration, and chief mode
+    compounded it with two sync IMAP reads (v1.8.0 live feedback: "chief seems
+    stuck" on every email question)."""
+    return request.app.state.container.registry.invoke_provider(
+        "litellm",
+        "chat.completions",
+        {"messages": messages, "max_tokens": 2048},
     )
 
 
@@ -311,18 +325,12 @@ async def ai_chat(request: Request, _auth: str = Depends(office_write_auth)) -> 
         return JSONResponse({"error": "Missing prompt"}, status_code=400)
     if (body.get("mode") if isinstance(body, dict) else None) == "chief":
         return await _chief_chat(request, prompt)
+    messages = [
+        {"role": "system", "content": _nav_system_prompt(request)},
+        {"role": "user", "content": prompt},
+    ]
     try:
-        result = request.app.state.container.registry.invoke_provider(
-            "litellm",
-            "chat.completions",
-            {
-                "messages": [
-                    {"role": "system", "content": _nav_system_prompt(request)},
-                    {"role": "user", "content": prompt},
-                ],
-                "max_tokens": 2048,
-            },
-        )
+        result = await anyio.to_thread.run_sync(_blocking_chat, request, messages)
     except (InfraFailure, InfraUnavailable) as exc:
         return _llm_unavailable(exc)
     except Exception as exc:  # noqa: BLE001 - audited by the registry, re-raised here
@@ -340,24 +348,18 @@ async def _chief_chat(request: Request, prompt: str) -> JSONResponse:
             },
             status_code=400,
         )
+
+    def build_user_content() -> str:
+        # _chief_context performs two sync IMAP checks; never on the event loop
+        return f"{_chief_context(request, harness)}\n{_channels_note(request)}\n\nOWNER: {prompt}"
+
+    user_content = await anyio.to_thread.run_sync(build_user_content)
+    messages = [
+        {"role": "system", "content": _CHIEF_SYSTEM},
+        {"role": "user", "content": user_content},
+    ]
     try:
-        result = request.app.state.container.registry.invoke_provider(
-            "litellm",
-            "chat.completions",
-            {
-                "messages": [
-                    {"role": "system", "content": _CHIEF_SYSTEM},
-                    {
-                        "role": "user",
-                        "content": (
-                            f"{_chief_context(request, harness)}\n{_channels_note(request)}"
-                            f"\n\nOWNER: {prompt}"
-                        ),
-                    },
-                ],
-                "max_tokens": 2048,
-            },
-        )
+        result = await anyio.to_thread.run_sync(_blocking_chat, request, messages)
     except (InfraFailure, InfraUnavailable) as exc:
         return _llm_unavailable(exc)
     except Exception as exc:  # noqa: BLE001 - audited by the registry, re-raised here

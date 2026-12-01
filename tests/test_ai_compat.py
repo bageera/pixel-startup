@@ -8,6 +8,7 @@ asserted by the G30/G32 suites; these tests count the ONLY sanctioned calls).
 
 from __future__ import annotations
 
+import asyncio
 import atexit
 import contextlib
 
@@ -98,6 +99,44 @@ def test_g32_ai_chat_requires_owner_session():
             assert missing.status_code in (400, 422)  # prompt is required
 
     anyio.run(drive)
+
+
+def test_v18_chief_chat_never_blocks_the_event_loop(monkeypatch):
+    """v1.8.1 feedback pin ("chief seems stuck" on email questions): the chief
+    chat used to run the sync LLM call AND two sync IMAP checks directly on the
+    event loop, freezing the whole office. With the LLM deliberately slowed via
+    a monkeypatched invoke_provider, /healthz must still answer WHILE the chat
+    is in flight, and the chat completes afterwards."""
+    import asyncio
+    import time
+
+    from pixel_startup.providers.registry import ProviderRegistry
+
+    def slow_invoke(self, provider_id, operation, payload):
+        time.sleep(1.2)
+        return {"content": "chief ok after slow llm", "model": "m"}
+
+    monkeypatch.setattr(ProviderRegistry, "invoke_provider", slow_invoke)
+    asyncio.run(_chief_loop_no_block())
+
+
+async def _chief_loop_no_block():
+    async with client() as c:
+        cfg = await c.post(
+            "/api/v1/config",
+            headers=AUTH,
+            json={"agents": [], "rooms": [], "startup": {"chief_harness": "hermes"}},
+        )
+        assert cfg.status_code in (200, 201, 400, 422), cfg.status_code
+        chat = asyncio.create_task(
+            c.post("/api/ai/chat", headers=AUTH, json={"prompt": "email status", "mode": "chief"})
+        )
+        await asyncio.sleep(0.3)
+        ping = await c.get("/api/v1/ping", headers=AUTH)
+        assert ping.status_code == 200, "event loop frozen during chief chat"
+        done = await chat
+        assert done.status_code == 200
+        assert "chief ok after slow llm" in done.json()["response"]
 
 
 def test_v18_deployment_feedback_honest_probe_and_mailbox_notes():
