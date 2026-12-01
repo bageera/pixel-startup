@@ -65,6 +65,27 @@ def _llm_unavailable(exc: Exception) -> JSONResponse:
     return JSONResponse({"error": f"LiteLLM API error: {detail}"}, status_code=502)
 
 
+def _probe_channels_note(platforms: Any) -> str:
+    """Openclaw's /v1/models-based gateway.health genuinely has no platforms
+    field (that is the Hermes gauge shape) — a missing field must not render as
+    a definitive "none" (v1.8.0 deployment feedback: mattermost IS delivering
+    while the office said "no listening channels attached")."""
+    if platforms is None:
+        return "not surfaced by the health probe"
+    if isinstance(platforms, str):
+        platforms = [platforms]
+    return ", ".join(str(p) for p in platforms if p) or "none"
+
+
+def _mailbox_note(configured: bool) -> str:
+    if not configured:
+        return (
+            "not configured for the office process "
+            "(mail credentials ride the work-harness side; the office read leg is separate)"
+        )
+    return "unreachable right now"
+
+
 def _chief_context(request: Request, harness: str) -> str:
     """Grounded context from ACTUAL state only: harness probe (the adapters'
     G7/G8 documented surfaces) + the office task table (real rows) + roster.
@@ -86,7 +107,7 @@ def _chief_context(request: Request, harness: str) -> str:
         gw = probe.get("gateway") or {}
         agents = gw.get("active_agents")
         agent_note = f"; {agents} agents signed in" if isinstance(agents, int) else ""
-        plat = ", ".join(probe.get("platforms") or []) or "none"
+        plat = _probe_channels_note(probe.get("platforms"))
         state = "online" if probe.get("online") else "offline"
         harness_note = f"the {harness} work harness is {state}{agent_note}"
         probe_summary = f"{harness_note}; listening channels: {plat}"
@@ -165,8 +186,10 @@ def _chief_context(request: Request, harness: str) -> str:
                     recent = data.get("count", 0)
                     note = f"{recent} recent; newest: {summary}" if summary else "box empty"
                     parts.append(f"MAILBOX {acct} (newest first): {note}")
-                except Exception:  # noqa: BLE001 - an unreachable mailbox reads as its honest state
-                    parts.append(f"MAILBOX {acct}: unreachable right now")
+                except Exception:  # noqa: BLE001 - honest state, not a fake outage
+                    parts.append(
+                        f"MAILBOX {acct}: {_mailbox_note(getattr(inbox, 'configured', True))}"
+                    )
     except Exception:  # noqa: BLE001
         parts.append("MAIL: reader unavailable")
     try:

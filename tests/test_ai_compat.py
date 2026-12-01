@@ -100,6 +100,21 @@ def test_g32_ai_chat_requires_owner_session():
     anyio.run(drive)
 
 
+def test_v18_deployment_feedback_honest_probe_and_mailbox_notes():
+    """v1.8.0 live feedback: openclaw health has NO platforms field (mattermost
+    was delivering while the office said "no listening channels") and the
+    office mailbox leg may be UNCONFIGURED (creds ride the harness) — neither
+    may render as a definitive false negative from the chief context."""
+    from pixel_startup.api.ai_compat import _mailbox_note, _probe_channels_note
+
+    assert _probe_channels_note(None) == "not surfaced by the health probe"
+    assert _probe_channels_note(["mattermost"]) == "mattermost"
+    assert _probe_channels_note([]) == "none"
+    # configured-but-failing stays "unreachable"; absent creds say WHY
+    assert _mailbox_note(True) == "unreachable right now"
+    assert _mailbox_note(False).startswith("not configured for the office process")
+
+
 def test_g32_ai_chat_litellm_down_is_502():
     async def drive():
         from pixel_startup.integrations import infra
