@@ -298,13 +298,16 @@ class SpriteManager {
         
         let loadCount = 0;
         const NUM_CHARS = 7;
-        // Solo background + chars (7 imágenes)
-        const totalImages = 1 + NUM_CHARS;
+        // chars only — the background is NOT counted: G22 applyEnvironment may
+        // swap background.src (boot env != continental) while the 404 fallback
+        // placeholder is still decoding, and that canceled load would strand
+        // the count below totalImages forever -> imagesLoaded never true ->
+        // permanently black canvas. The draw path guards bg.complete instead.
+        const totalImages = NUM_CHARS;
         let triedFallbackBackground = false;
-        
+
         const onLoad = () => {
             loadCount++;
-            console.log(`Loaded ${loadCount}/${totalImages} images`);
             if (loadCount === totalImages) {
                 this.imagesLoaded = true;
                 console.log('All images loaded!');
@@ -314,12 +317,10 @@ class SpriteManager {
         // Load user-provided office background, fallback to placeholder if missing
         this.sprites.background = new Image();
         this.sprites.background.crossOrigin = 'anonymous';
-        this.sprites.background.onload = onLoad;
         this.sprites.background.onerror = () => {
             if (triedFallbackBackground) {
                 console.error('Failed to load placeholder office background: assets/oficina-placeholder.png');
-                onLoad();
-                return;
+                return; // bg is not counted; the draw guard checks bg.complete
             }
             triedFallbackBackground = true;
             console.warn('assets/oficina.png not found. Using placeholder background instead.');
@@ -332,7 +333,7 @@ class SpriteManager {
         for (let i = 0; i < NUM_CHARS; i++) {
             const img = new Image();
             img.crossOrigin = 'anonymous';
-            img.src = `assets/window.characters/char_${i}.png`;
+            img.src = `assets/characters/char_${i}.png`;
             img.onload = onLoad;
             img.onerror = () => {
                 console.error(`Failed to load char_${i}.png`);
@@ -432,7 +433,11 @@ class SpriteManager {
 
         // Only draw the full background
         if (type === 'background') {
-            c.drawImage(this.sprites.background, 0, 0);
+            // complete-guard: mid-decode drawImage is a silent no-op (black
+            // frame); the next frame draws once the sprite decodes
+            if (this.sprites.background.complete) {
+                c.drawImage(this.sprites.background, 0, 0);
+            }
         }
 
         c.restore();
@@ -965,6 +970,14 @@ const spriteManager = new SpriteManager();
         // classic page they lived in the shared script scope); mirror onto window.
         (window as unknown as Record<string, unknown>).spriteManager = spriteManager;
 const office = new Office();
+// office-render.js envLayer.blit calls office.draw(...) — without this mirror
+// every env-layer rebuild throws ReferenceError (module scope ≠ page scope)
+// and the canvas only ever shows the flat background fill (the "black office").
+(window as unknown as Record<string, unknown>).office = office;
+// office-render.js reads bare `canvas` (canvas.width/height in clear/fill + the
+// drawImage path): without the mirror every frame throws
+// "canvas is not defined" after the draw counter and nothing ever paints.
+(window as unknown as Record<string, unknown>).canvas = canvas;
 
 // Crear varios personajes (uno de cada tipo, del 0 al 5)
 

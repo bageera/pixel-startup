@@ -26,7 +26,11 @@ function createEnvLayer(canvas) {
      * track src, not object identity. */
     blit(targetCtx, spriteManager) {
       const bg = spriteManager.sprites.background;
-      const id = spriteManager.imagesLoaded ? `${bg.src}|${bg.naturalWidth}` : '';
+      // bg.complete guards the env-switch race: applyEnvironment swaps the
+      // sprite's src mid-frame; while the new image decodes, complete=false
+      // and drawImage is a silent no-op. Cache a real image only when it has
+      // decoded, or the rebuilt layer stays empty (black office) forever.
+      const id = spriteManager.imagesLoaded && bg.complete ? `${bg.src}|${bg.naturalWidth}` : '';
       if (id !== builtFrom) {
         lctx.clearRect(0, 0, layer.width, layer.height);
         if (spriteManager.imagesLoaded) {
