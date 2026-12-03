@@ -11,17 +11,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - **G36 C5b — the Nocturnal Briefing is python-native:** `GET /api/briefing/ai` (owner-session gated) composes the office's real state — work harness, task board and outcomes, mailboxes, roster, comms channels, AI inference, CRM honesty — and renders it through LiteLLM; the HUD button now talks to python only.
 
 ### Changed
+- **Tier-2 over-engineering cleanup (audit follow-up):** dead code deleted (never-consulted registries/steps/Makefile targets), duplicated logic unified behind single helpers (harness-probe builders, hash, http transport, email 503 guard), with probe builders resolving at call time so test monkeypatches keep working.
 - **G36 C5b — the deprecated node tier is retired:** the gateway catch-all (proxy to `pixel-legacy-node`), the `NODE_UPSTREAM` settings/env, the node deployment + service in `deploy/pixel-stack.yaml`, the node Dockerfile, and the root node baseline (`server.js`, `contacts.js`, `email.js`, `environments.js`, `integrations.js`, `vault.js` + their node test suites + express/dotenv/ssh2) are deleted. Unknown paths answer the plain not-found envelope. CRM/contacts/:id and sync/status are honest 503s — harness-deferred (owner decision): the office reads no openclaw-workspace data until the agent harness connects and determines where information lives. The HUD version chip calls `/api/v1/version`; contact/sync panels degrade with the harness-deferred message.
 
 ### Fixed
 - **Dashboard graph actions never sent their bodies:** "Plant seed" and "connect related" passed the payload in the wrong `fetchApi` argument, so `POST /api/v1/graph/nodes|edges` went out empty and silently no-oped (v1 path now repeated as the legacy arg so the body rides `payloadBody`). **The Living graph detail panel threw `ReferenceError: esc` on every node click** (it referenced the renderGraph-local `esc`; a module-level esc serves all render paths). Both fixed in the module AND the still-served root dashboard.html.
-
----
-
-## [1.6.0] - 2026-11-23 (HEAD = c3d42cf)
-
-### Added
-- **Chief/owner dispatch (G36-4):** the Chief panel gains a task Dispatch row (worker select populated with server-verified binding ids, objective, optional plan review) that stores + dispatches through the real capability chain (`POST /api/v1/capabilities/execute` `delegate.<harness>.task`); rows persist before dispatch, dispatch is audited, and failures stay honest (B1 gateway-offline cancels). Supporting: `/api/v1/office/state` ships each grant-holding worker's verified `binding_id`; malformed delegations answer an honest 400 (executor re-raises `DelegationFailure`, route maps it — with test); the tasks strip renders the verbatim status counts incl. `cancelled`/`planning`.
 
 ---
 
@@ -38,6 +32,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 ### Fixed
 - **Hermes harness no longer dies on an unreadable `$HERMES_HOME`:** `profiles()` guards the stat/iterdir of `<home>/profiles` with an OSError guard and the honest `["default"]` fallback (regression test added). This is the crash class that killed the deployed python backend (`PermissionError: '/hermes-home/profiles'` on the read-only hostPath as uid 1001); the deployed `:v8`/`:v9` images were built from in-flight intermediates without gates — builds must come from gates-passed main only.
 - **Dockerfile.python installs `openssh-client`** in the runtime stage so the email SSH transport (G36 contract) has its binary present.
+
+## [1.6.0] - 2026-11-23 (HEAD = c3d42cf)
+
+### Added
+- **Chief/owner dispatch (G36-4):** the Chief panel gains a task Dispatch row (worker select populated with server-verified binding ids, objective, optional plan review) that stores + dispatches through the real capability chain (`POST /api/v1/capabilities/execute` `delegate.<harness>.task`); rows persist before dispatch, dispatch is audited, and failures stay honest (B1 gateway-offline cancels). Supporting: `/api/v1/office/state` ships each grant-holding worker's verified `binding_id`; malformed delegations answer an honest 400 (executor re-raises `DelegationFailure`, route maps it — with test); the tasks strip renders the verbatim status counts incl. `cancelled`/`planning`.
+
+---
 
 ## [1.5.0] - 2026-11-23 (HEAD = 8134f61)
 
