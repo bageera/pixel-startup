@@ -63,13 +63,13 @@ def _db(tmp_path):
 
 def test_migration_version_pin_and_idempotence(tmp_path) -> None:
     db = _db(tmp_path)
-    assert db.migrate() == 10  # schema v10: G34 negotiations/lifecycle/collection/finance
+    assert db.migrate() == 11  # rolls through v10 finance; v11 adds the contact substrate
     top = db.conn.execute("SELECT MAX(version) AS v FROM schema_migrations").fetchone()
-    assert top is not None and top["v"] == 10
+    assert top is not None and top["v"] == 11
     before = db.conn.execute("SELECT COUNT(*) AS n FROM schema_migrations").fetchone()["n"]
     db.migrate()  # repeat run: no-op
     after = db.conn.execute("SELECT COUNT(*) AS n FROM schema_migrations").fetchone()["n"]
-    assert before == after == 10
+    assert before == after == 11
     db.close()
 
 

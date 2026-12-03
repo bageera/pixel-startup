@@ -288,6 +288,32 @@ MIGRATIONS: dict[int, list[str]] = {
             updated_at TEXT NOT NULL
         )""",
     ],
+    # G36 CRM future-proofing: contact substrate for the planned sources
+    # (mail/nextcloud/odoo/paperless/caldav). One row per dedup identity within
+    # a scope; source_refs merge (never erase) so later connectors extend the
+    # same row instead of creating a second identity space. No connectors ship
+    # with this table — ingest happens only when a source is designated.
+    11: [
+        """CREATE TABLE IF NOT EXISTS contacts (
+            contact_id TEXT PRIMARY KEY,
+            scope TEXT NOT NULL DEFAULT 'company' CHECK (scope IN ('company','household')),
+            origin TEXT NOT NULL,
+            emails TEXT NOT NULL DEFAULT '[]',
+            org TEXT NOT NULL DEFAULT '',
+            display_name TEXT NOT NULL DEFAULT '',
+            urls TEXT NOT NULL DEFAULT '[]',
+            phones TEXT NOT NULL DEFAULT '[]',
+            groups TEXT NOT NULL DEFAULT '[]',
+            tags TEXT NOT NULL DEFAULT '[]',
+            source_refs TEXT NOT NULL DEFAULT '[]',
+            external_id TEXT,
+            confidence REAL NOT NULL DEFAULT 0,
+            dedup_key TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_contacts_origin ON contacts(origin)",
+    ],
 }
 
 EMPLOYEE_LIFECYCLE_TRANSITIONS: dict[str, set[str]] = {

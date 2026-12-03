@@ -312,7 +312,7 @@ def test_c5b_briefing_ai_composes_real_state_and_rides_the_registry():
             system = calls[0]["messages"][0]["content"]
             user = calls[0]["messages"][1]["content"]
             assert "Charon" in system and "never invent" in system
-            assert "CRM/CONTACTS" in user and "rides the work harness" in user  # deferral is honest
+            assert "CRM/CONTACTS" in user and "harness designation" in user  # deferral is honest
             assert "AI INFERENCE" in user and "VAULT" in user  # composed from real settings state
             # owner session required: node required auth on this route too
             unauth = await c.get("/api/briefing/ai")

@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from pixel_startup.api.office_compat import office_from_app, office_write_auth
+from pixel_startup.capabilities.contacts import PLANNED_SOURCES, ContactStore
 from pixel_startup.capabilities.delegation import HARNESS_PROVIDER
 from pixel_startup.integrations.infra import InfraFailure, InfraUnavailable
 from pixel_startup.persistence.store import EmployeeStore
@@ -214,6 +215,7 @@ def _chief_context(request: Request, harness: str) -> str:
         parts.append("ROSTER: " + "; ".join(roster))
     except Exception:  # noqa: BLE001
         parts.append("ROSTER: unavailable")
+    parts.append(_crm_note(request))
     return "\n".join(parts)
 
 
@@ -389,6 +391,26 @@ _BRIEFING_SYSTEM = (
 )
 
 
+def _crm_note(request: Request) -> str:
+    """The CRM section, store-backed and honest: per-source coverage from OUR
+    contact substrate; planned-but-ungoverned sources read as pending harness
+    designation. No external reads — the office process stays out of the
+    openclaw workspace (owner directive)."""
+    try:
+        snap = ContactStore(request.app.state.container.providers["db"]).snapshot()
+    except Exception:  # noqa: BLE001 - a cold/unmigrated db reads as pending too
+        snap = None
+    if not snap or not snap.get("total"):
+        return (
+            "CRM/CONTACTS: no contact rows yet - planned sources ("
+            + ", ".join(PLANNED_SOURCES)
+            + ") wait for harness designation; ingestion is wired, coverage honest"
+        )
+    covered = ", ".join(f"{src}={n}" for src, n in snap["by_source"].items() if n)
+    pending = ", ".join(snap["pending_sources"]) or "none"
+    return f"CRM/CONTACTS: {snap['total']} contact(s) - {covered}; pending harness designation: {pending}"
+
+
 @router.get("/api/briefing/ai")
 async def briefing_ai(request: Request, _auth: str = Depends(office_write_auth)) -> Any:
     """The HUD's Nocturnal Briefing button — python twin of node server.js:611.
@@ -419,8 +441,7 @@ async def briefing_ai(request: Request, _auth: str = Depends(office_write_auth))
             " process has no direct Vaultwarden leg (by design)."
         )
         parts.append(
-            "CRM/CONTACTS: not connected - contacts data rides the work harness;"
-            " reads stay deferred until the harness connection carries them."
+            _crm_note(request)
         )
         parts.append(_channels_note(request))
         return "\n".join(parts)

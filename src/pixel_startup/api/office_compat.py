@@ -23,6 +23,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
+from pixel_startup.capabilities.contacts import ContactStore
 from pixel_startup.config import Settings
 from pixel_startup.security.auth import require_auth
 
@@ -633,6 +634,69 @@ async def vault_item_disabled(item_id: str) -> JSONResponse:
     return JSONResponse(
         {"error": "raw credential retrieval disabled (security finding S-02)"}, status_code=403
     )
+
+
+# --- G36 CRM future-proofing: NATIVE contact substrate (not the deferred legacy
+# --- proxies above). The store starts honest-empty; connectors land only when
+# --- the harness designates a source (mail/nextcloud/odoo/paperless/caldav) —
+# --- the office process still reads nothing external by itself.
+
+
+def _db(request: Request):
+    return request.app.state.container.providers["db"]
+
+
+@router.get("/api/v1/contacts/snapshot")
+async def contacts_v1_snapshot(request: Request) -> JSONResponse:
+    return JSONResponse(ContactStore(_db(request)).snapshot())
+
+
+@router.get("/api/v1/contacts/search")
+async def contacts_v1_search(
+    request: Request, q: str = "", scope: str = "company", source: str | None = None
+) -> JSONResponse:
+    try:
+        return JSONResponse({"results": ContactStore(_db(request)).search(q, scope, source)})
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=422)
+
+
+@router.get("/api/v1/contacts/{contact_id}")
+async def contacts_v1_detail(contact_id: str, request: Request) -> JSONResponse:
+    row = (
+        _db(request)
+        .conn.execute("SELECT * FROM contacts WHERE contact_id = ?", (contact_id,))
+        .fetchone()
+    )
+    if row is None:
+        return JSONResponse({"error": "contact not found"}, status_code=404)
+    import json as _json
+
+    contact = dict(row)
+    for field in ("emails", "urls", "phones", "groups", "tags", "source_refs"):
+        contact[field] = _json.loads(contact.get(field) or "[]")
+    return JSONResponse(contact)
+
+
+@router.post("/api/v1/contacts/ingest")
+async def contacts_v1_ingest(
+    request: Request, _auth: str = Depends(office_write_auth)
+) -> JSONResponse:
+    body = await request.json()
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "body must be an object"}, status_code=422)
+    try:
+        record = body.get("record") if isinstance(body.get("record"), dict) else {}
+        assert isinstance(record, dict)
+        return JSONResponse(
+            ContactStore(_db(request)).ingest(
+                str(body.get("source") or body.get("source_kind") or ""),
+                record,
+                str(body.get("scope") or "company"),
+            )
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=422)
 
 
 # --- presence: python-native probes (G7/G8 harnesses) shaped like node integrations.js -------
