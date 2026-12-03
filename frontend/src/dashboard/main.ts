@@ -79,8 +79,7 @@ async function initApp() {
     try {
         const r = await fetchApi('GET', '/api/v1/auth/check');
         if (r.ok) {
-            sessionStorage.setItem('pixelAdminAuth', 'true');
-            await showDashboard();
+            await showDashboard();  // C6b: server truth only — the cookie IS the session
             return;
         }
     } catch (e) {
@@ -100,7 +99,6 @@ async function checkLogin() {
         if (response.ok) {
             const result = await response.json();
             if (result.success) {
-                sessionStorage.setItem('pixelAdminAuth', 'true');
                 $('loginError').classList.add('hidden');
                 $('loginScreen').classList.add('hidden');
                 await showDashboard();
@@ -113,8 +111,10 @@ async function checkLogin() {
     $('loginError').classList.remove('hidden');
 }
 
-function logout() {
-    sessionStorage.removeItem('pixelAdminAuth');
+async function logout() {
+    try {
+        await fetch('/api/v1/auth/logout', { method: 'POST' });  // expire the real cookie
+    } catch (e) { /* origin unreachable: reload still drops to the login screen */ }
     location.reload();
 }
 

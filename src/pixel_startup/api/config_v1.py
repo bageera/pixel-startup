@@ -10,6 +10,7 @@ import importlib.metadata
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 
 from pixel_startup.api.office_compat import (
     get_collision,
@@ -39,6 +40,19 @@ async def version() -> dict:
 async def auth_check(_auth: str = Depends(office_write_auth)) -> dict:
     """Same admin session the office owner login creates — dashboard auto-unlock."""
     return {"success": True}
+
+
+@router.post("/api/v1/auth/logout")
+async def auth_logout() -> Any:
+    """Expire the shared pixel_session: a real sign-out (the client flag era
+    only cleared a sessionStorage hint, which the next /api/v1/auth/check
+    ignored - the owner stayed signed in)."""
+    return JSONResponse(
+        {"success": True},
+        headers={
+            "Set-Cookie": "pixel_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
+        },
+    )
 
 
 @router.get("/api/v1/config")

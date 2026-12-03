@@ -52,6 +52,20 @@ def test_v1_authcheck_gates_on_session_or_token(tmp_path) -> None:
     anyio.run(drive)
 
 
+def test_v1_auth_logout_expires_the_shared_session(tmp_path) -> None:
+    """G36-C6b: a real sign-out — the response expires the shared cookie (the
+    old client-side sessionStorage flag only hid the login screen; the next
+    /api/v1/auth/check still saw the live cookie)."""
+    async def drive():
+        async with client(tmp_path) as c:
+            r = await c.post("/api/v1/auth/logout")
+            assert r.status_code == 200 and r.json() == {"success": True}
+            set_cookie = r.headers.get("set-cookie", "")
+            assert "pixel_session=" in set_cookie and "Max-Age=0" in set_cookie
+
+    anyio.run(drive)
+
+
 def test_v1_config_shape_and_startup_roundtrip(tmp_path) -> None:
     async def drive():
         async with client(tmp_path) as c:
