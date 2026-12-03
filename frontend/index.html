@@ -38,6 +38,9 @@
            any stylesheet rule. Collapsed keeps the setup details (runtime +
            office status chips) visible and retracts everything else. */
         #ui.hud-hidden > *:not(#hudCollapse):not(#runtimeChips):not(#officeStatusChips) { display: none !important; }
+        /* collapsed icon rail: dots in one compact row instead of a text column
+           (!important - the chip divs carry inline flex-direction:column) */
+        #ui.hud-hidden #runtimeChips, #ui.hud-hidden #officeStatusChips { flex-direction: row !important; gap: 7px !important; flex-wrap: wrap; align-content: flex-start; }
         #hudCollapse { display: inline-block; }
 
         /* Panel dock: undocked = a dock affordance in the tab bar; docked = the panel
@@ -188,11 +191,14 @@
             renderOwnerAuth();
         }
 
-        // G28: HUD collapse — hide all overlay chrome except the toggle itself.
+        // G28: HUD collapse — hide all overlay chrome except the toggle itself
+        // (the runtime/status chips stay as icon strips, refreshHudChips swaps
+        // icon/text rendering instantly).
         function toggleHud() {
             const ui = document.getElementById('ui');
             const hidden = ui.classList.toggle('hud-hidden');
             localStorage.setItem('pixel_hud_hidden', hidden ? '1' : '0');
+            if (window.refreshHudChips) window.refreshHudChips();
         }
 
         // restore G28 HUD state at boot

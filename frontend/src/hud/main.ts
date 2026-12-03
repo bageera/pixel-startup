@@ -2379,12 +2379,14 @@ async function pollRuntimePresence() {
         const p = await res.json();
         const box = $('runtimeChips');
         if (!box || !p) return;
+        // Collapsed HUD: icon strip — status dots only, detail stays in the tooltip.
+        const compact = $('ui').classList.contains('hud-hidden');
         const detail = (runtime) => (p.agents || [])
             .filter(a => a.runtime === runtime)
             .map(a => `${a.name}: ${a.detail}`).join('\n') || 'offline';
         const chip = (label, online, tip) => {
             const dot = online ? '#4ade80' : '#6b7280';
-            return `<span style="color:#9ca3af;" title="${detail(tip).replace(/"/g, '&quot;')}"><span style="color:${dot};">●</span> ${label}</span>`;
+            return `<span style="color:#9ca3af;" title="${detail(tip).replace(/"/g, '&quot;')}"><span style="color:${dot};">●</span>${compact ? '' : ' ' + label}</span>`;
         };
         const h = p.hermes || {};
         const oc = p.openclaw || {};
@@ -2401,6 +2403,9 @@ async function pollRuntimePresence() {
 }
 pollRuntimePresence();
 setInterval(pollRuntimePresence, 15000);
+
+// Instant icon/text chip swap on HUD toggle (inline toggleHud() calls this).
+(window as unknown as Record<string, unknown>).refreshHudChips = () => { void pollRuntimePresence(); void pollOfficeStatus(); };
 
 // === G16: live employee/provider status (Python backend, verified polling) ===
 // Observed vs registry provenance preserved; stale state detected client-side;
@@ -2419,22 +2424,26 @@ async function pollOfficeStatus() {
         if (!box) return;
         const stale = (Date.now() - Date.parse(s.generated_at)) > 30000;
         const lcColor = { available: '#4ade80', working: '#60a5fa', on_demand: '#fbbf24' };
-        const rows = (s.employees || []).map(e => {
+        // Collapsed HUD: icon strip — one dot per employee/provider, tooltip
+        // carries name · lifecycle/verdict; the "Office status" header hides.
+        const compact = $('ui').classList.contains('hud-hidden');
+        const staleTag = stale ? `<span style="color:#f87171;">STALE</span> ` : '';
+        const header = `<span style="color:#475569;font-size:10px;">${compact ? (stale ? staleTag : '') : `${staleTag}${t('officeStatus')}`}</span>`;
+        const empRows = (s.employees || []).map(e => {
             const color = lcColor[e.lifecycle] || (e.lifecycle === 'retired' ? '#6b7280' : '#9ca3af');
             const check = e.binding_verified ? ' <span style="color:#4ade80;" title="' + esc(t('bindingVerified')) + '">✓</span>' : '';
-            return `<span style="color:#9ca3af;">` +
-                `<span style="color:${color};">●</span> ${esc(e.display_name)} · ${esc(e.lifecycle)}${check}</span>`;
+            const icon = `<span style="color:${color};" title="${esc(e.display_name)} · ${esc(e.lifecycle)}${e.binding_verified ? ' ' + esc(t('bindingVerified')) : ''}">●</span>`;
+            return compact ? icon + check : `${icon} ${esc(e.display_name)} · ${esc(e.lifecycle)}${check}`;
         }).join('');
         const obsRows = (s.observations || []).map(o => {
             const dot = o.observed && o.observed.online ? '#4ade80' : '#6b7280';
             const verdict = o.source === 'observed-poll' && o.observed
                 ? esc(o.observed.online ? t('live') : t('offline'))
                 : esc(o.registry_state);  // registry-only verdict, honestly labeled
-            return `<span style="color:#9ca3af;" title="[${esc(o.source)}] ${esc(o.provider_id)}">` +
-                `<span style="color:${dot};">●</span> ${esc(o.provider_id)}: ${verdict}</span>`;
+            const icon = `<span style="color:${dot};" title="[${esc(o.source)}] ${esc(o.provider_id)}: ${verdict}">●</span>`;
+            return compact ? icon : icon + ` ${esc(o.provider_id)}: ${verdict}`;
         }).join('');
-        const staleTag = stale ? `<span style="color:#f87171;">STALE</span> ` : '';
-        box.innerHTML = `<span style="color:#475569;font-size:10px;">${staleTag}${t('officeStatus')}</span>` + rows + obsRows;
+        box.innerHTML = header + empRows + obsRows;
     } catch (e) {
         if (officeStateReachable) {
             const box = $('officeStatusChips');
