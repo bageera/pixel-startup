@@ -46,7 +46,9 @@ class Settings(BaseSettings):
     litellm_model: str | None = Field(default=None, validation_alias=AliasChoices("LITELLM_MODEL"))
     calendar_url: str | None = None
     calendar_token: str | None = None
-    model_config = SettingsConfigDict(env_file=None, extra="ignore", populate_by_name=True)
+    # pydantic-settings silently skips a missing .env; real env vars still win
+    # (deploy injections beat the file) — .env is the local-boot default.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
 
     port: int = 19000
     # Operational

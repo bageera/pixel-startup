@@ -5,6 +5,19 @@ import os
 
 import pytest
 
+from pixel_startup.config import Settings
+
+
+@pytest.fixture(autouse=True)
+def tests_do_not_read_the_developer_dotenv(monkeypatch):
+    """config.py serves local boots with .env (real creds, real litellm, the
+    live data dir); tests run credential-free with explicit Settings — the
+    developer checkout's .env must not leak into any test build."""
+    monkeypatch.setattr(
+        Settings, "model_config", {**Settings.model_config, "env_file": None}
+    )
+    yield
+
 
 @pytest.fixture
 def hermes_home_qualified(tmp_path):

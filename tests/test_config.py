@@ -8,11 +8,24 @@ from pixel_startup.config import Settings, load_settings
 
 
 def test_defaults_have_no_secrets() -> None:
-    s = Settings()
+    # isolated from the developer checkout's real .env — this pins the
+    # class-level defaults (env-var inputs only) stay secret-free.
+    s = Settings(_env_file=None)
     assert s.pixel_api_token is None
     assert s.pixel_session_secret is None
     assert s.dashboard_password is None
     assert s.port == 19000
+
+
+def test_env_file_is_the_local_boot_default(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text('DASHBOARD_PASSWORD="from-envfile"\n')
+    assert Settings(_env_file=env_file).dashboard_password == "from-envfile"
+    # real environment variables win over the file (deploy injections beat it)
+    monkeypatch.setenv("DASHBOARD_PASSWORD", "from-real-env")
+    assert Settings(_env_file=env_file).dashboard_password == "from-real-env"
 
 
 def test_env_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
