@@ -1,16 +1,21 @@
 # Deployment Runbook (G19/G20 deliverable, 2026-11-21)
 
 ## Containers
-- Combined current image: `ghcr.io/bageera/pixel-startup:latest` (JS baseline, 332 MB).
-- Python production container: `Dockerfile.python` → `ghcr.io/bageera/pixel-startup-backend` (uv, non-root UID 1001, healthcheck on `/healthz`; measured 239 MB).
+- Python production image: `ghcr.io/bageera/pixel-startup-backend` (uv, non-root UID 1001, healthcheck on `/healthz`; C5a adds the vite ui stage, the serve image has no node runtime).
 - Build: `docker build -f Dockerfile.python -t ghcr.io/bageera/pixel-startup-backend:latest .`
 
 ## Kubernetes (deploy/pixel-stack.yaml)
+> G36-C5b (2026-12-03): the node baseline is RETIRED. `deploy/pixel-stack.yaml`
+> ships only the python deployment (which now builds the UI itself via the vite
+> stage); `/api/ai/chat`, `/api/briefing/ai` and the email surfaces are
+> python-native; CRM/contacts reads are harness-deferred by owner decision.
+> The JS pods below are kept as historical rollout notes; rollback to them is
+> no longer an operation without the retired baseline (git history keeps it).
 - Single PVC `pixel-data` (5Gi) shared by both deployments; **exactly one backend may hold it read-write at a time** — cutover sequence below enforces the single-writer window.
-- `pixel-backend-python`: runAsNonRoot 1001, resources req 192Mi/100m → limit 512Mi/500m, liveness+readiness on `/healthz`, preStop drain. SecretRef `pixel-secrets`; BOTH pods inject ALL secret keys via `envFrom`. Required keys: `DASHBOARD_PASSWORD`, `PIXEL_SESSION_SECRET`, `PIXEL_API_TOKEN`, **`LITELLM_API_KEY`** (office chat + briefings run through the LiteLLM call in `server.js` `/api/ai/*`/`/api/briefing/ai`; without it node sends `Bearer ''` and the office chat surfaces the sanitized "Connection error with the AI API (LiteLLM)" — repro: 502 `{"error":"LiteLLM error","status":401}`). Optional keys: `LITELLM_API_URL`/`LITELLM_MODEL` (defaults match `litellm.blacktech.dev` + package default model), `CHROMA_*`, `MINIO_*`, `OPENCLAW_GATEWAY_URL`/`OPENCLAW_GATEWAY_TOKEN` (B1: G7 presence probe + Charon binding; absent = CANDIDATE honest-offline, never guessed), `MATTERMOST_URL`/`MATTERMOST_TOKEN`/`MATTERMOST_CHANNELS` (G13 comms adapter live rows — `Settings` has NO env prefix, so field `mattermost_url` binds to plain `MATTERMOST_URL`), `GITHUB_TOKEN`.
+- `pixel-backend-python`: runAsNonRoot 1001, resources req 192Mi/100m → limit 512Mi/500m, liveness+readiness on `/healthz`, preStop drain. SecretRef `pixel-secrets`; BOTH pods inject ALL secret keys via `envFrom`. Required keys: `DASHBOARD_PASSWORD`, `PIXEL_SESSION_SECRET`, `PIXEL_API_TOKEN`, **`LITELLM_API_KEY`** (office chat + briefings are python-natives — `ai_compat` `/api/ai/chat` + `/api/briefing/ai` — and surface a sanitized error when LiteLLM is unreachable). Optional keys: `LITELLM_API_URL`/`LITELLM_MODEL` (defaults match `litellm.blacktech.dev` + package default model), `CHROMA_*`, `MINIO_*`, `OPENCLAW_GATEWAY_URL`/`OPENCLAW_GATEWAY_TOKEN` (B1: G7 presence probe + Charon binding; absent = CANDIDATE honest-offline, never guessed), `MATTERMOST_URL`/`MATTERMOST_TOKEN`/`MATTERMOST_CHANNELS` (G13 comms adapter live rows — `Settings` has NO env prefix, so field `mattermost_url` binds to plain `MATTERMOST_URL`), `GITHUB_TOKEN`.
 - In-pod verification after apply/secret change (prints names/counts only — no values):
-  - `kubectl exec deploy/pixel-office-js -- sh -c 'env | grep -c "^LITELLM_API_KEY="'` → `1`
-  - Egress/status check: `kubectl exec deploy/pixel-office-js -- node -e "fetch(process.env.LITELLM_API_URL+'/v1/models',{headers:{Authorization:'Bearer '+process.env.LITELLM_API_KEY}}).then(r=>console.log('litellm status',r.status)).catch(()=>console.log('litellm NET-FAIL'))"` → `status 200` (key/egress OK), `status 401` (key wrong), `NET-FAIL` (egress blocked → add an egress NetworkPolicy allowing DNS + 443 out). NetworkPolicy in this manifest is ingress-only; egress is open by default unless the cluster defaults otherwise.
+  - `kubectl exec deploy/pixel-backend-python -- sh -c 'env | grep -c "^LITELLM_API_KEY="'` → `1`
+  - Egress/status check: `kubectl exec deploy/pixel-backend-python -- python -c "import urllib.request,os;print('litellm',urllib.request.urlopen(os.environ['LITELLM_API_URL']+'/v1/models',timeout=5).status)"` → `status 200` (key/egress OK), `status 401` (key wrong), `NET-FAIL` (egress blocked → add an egress NetworkPolicy allowing DNS + 443 out). NetworkPolicy in this manifest is ingress-only; egress is open by default unless the cluster defaults otherwise.
 - Apply: `kubectl apply -f deploy/pixel-stack.yaml` (JS stack stays authoritative until owner-authorized cutover).
 
 ## Backup / restore (verified conventional method)

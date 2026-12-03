@@ -1,19 +1,11 @@
 {
   "name": "pixel-startup",
   "version": "1.8.0",
-  "description": "",
-  "main": "server.js",
+  "description": "Python office backend; scripts below run the office/asset test suites",
   "scripts": {
-    "test": "node test_presence.js && node tests/api-baseline.js && node tests/office-loop.js",
-    "start": "node server.js"
+    "test": "node tests/office-loop.js"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "dependencies": {
-    "dotenv": "^16.4.5",
-    "express": "^5.2.1",
-    "ssh2": "^1.16.0"
-  }
+  "license": "ISC"
 }

@@ -1,6 +1,6 @@
-# G19: Pixel Startup deployment — JS baseline (authoritative until G20) and the
-# Python migration backend side-by-side. One shared PVC; only ONE backend may
-# mount it read-write at a time (cutover rehearsal G20 enforces this sequence).
+# G19/G36-C5b: Pixel Startup deployment — the python backend is the office
+# surface; the node baseline is retired (Dockerfile.python builds the UI too).
+# One shared PVC; only ONE backend mounts it read-write.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -99,8 +99,6 @@ spec:
           envFrom:
             - secretRef: { name: pixel-secrets }
           env:
-            - name: NODE_UPSTREAM   # deprecated node, reached through the internal service
-              value: http://pixel-legacy-node
             - name: HERMES_HOME   # no env prefix in Settings: field hermes_home == var HERMES_HOME
               value: /hermes-home
           volumeMounts:
@@ -124,12 +122,4 @@ spec:
           persistentVolumeClaim: { claimName: pixel-data }
         - name: hermes-home   # same hostPath as pixel-office-js; python reads it as uid 1001
           hostPath: { path: /data/hermes-home, type: Directory }
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: pixel-legacy-node   # deprecated upstream — internal only, no public exposure
-  labels: { deprecated: node }
-spec:
-  selector: { app: pixel-office-js }
-  ports: [{ port: 80, targetPort: 19000 }]
+

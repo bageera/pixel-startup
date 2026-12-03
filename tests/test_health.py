@@ -50,10 +50,11 @@ def test_error_envelope_on_unknown_route() -> None:
             transport=httpx.ASGITransport(app=_app()), base_url="http://t"
         ) as c:
             r = await c.get("/api/v1/definitely-not-here")
-            # G20: without a configured node upstream, deprecated routes answer
-            # the honest 501 deprecation envelope instead of a generic 404.
-            assert r.status_code == 501
-            assert r.json()["deprecated"] == "node"
+            # G36-C5b: the node tier is retired — unknown paths are simply
+            # not found (the office error envelope, no deprecation marker).
+            assert r.status_code == 404
+            assert r.json()["error"]["code"] == 404
+            assert "deprecated" not in r.json()
 
     anyio.run(drive)
 

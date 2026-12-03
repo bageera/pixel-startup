@@ -377,42 +377,14 @@ def test_static_assets_allowlist_and_traversal(tmp_path):
     anyio.run(drive)
 
 
-def test_gateway_hardening_encoded_paths_and_redirects(tmp_path, monkeypatch):
+def test_encoded_paths_stay_404_without_any_upstream(tmp_path):
+    """C5b: no proxy exists to redirect anywhere; bypass attempts are simply not found."""
     async def drive():
-        app = _app(tmp_path, node_upstream="http://node:19000")
-
-        class Fake:
-            def __init__(self, redirect=False):
-                self.redirect = redirect
-
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *a):
-                return None
-
-            async def request(self, method, url, headers=None, content=None):
-                status = 302 if self.redirect else 200
-                headers = {"Location": "http://internal-node:19000/secret"} if self.redirect else {}
-                import httpx as hx
-
-                return hx.Response(
-                    status, headers=headers, content=b"x", request=hx.Request("GET", url)
-                )
-
-        import pixel_startup.api.gateway as gw
-
-        monkeypatch.setattr(gw, "_make_client", lambda timeout: Fake(redirect=True))
+        app = _app(tmp_path)
         async with app.router.lifespan_context(app):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), base_url="http://t"
             ) as c:
-                r = await c.get("/api/briefing")  # proxied, non-MVP
-                assert r.status_code == 302
-                assert "location" not in {
-                    k.lower() for k in r.headers
-                } or "internal" not in r.headers.get("location", "")
-                # encoded-path blocklist bypass attempts stay 404
                 for probe in (
                     "/%73erver.js",
                     "/server%2ejs",
@@ -491,6 +463,6 @@ def test_node_upstream_absent_leaves_mvp_native(tmp_path):
                 )
                 assert r.status_code == 200
                 r = await c.get("/api/briefing")
-                assert r.status_code == 501  # non-MVP: honest deprecation, node stopped
+                assert r.status_code == 404  # C5b: no node upstream exists anymore
 
     anyio.run(drive)

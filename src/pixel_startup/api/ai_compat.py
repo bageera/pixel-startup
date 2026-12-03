@@ -374,6 +374,78 @@ async def _chief_chat(request: Request, prompt: str) -> JSONResponse:
     )
 
 
+_BRIEFING_SYSTEM = (
+    "You are Charon, the control-plane concierge of this virtual office,"
+    " delivering the Nocturnal Briefing to the owner (who runs a night-shift"
+    " operation). Work ONLY from the provided data - never invent tasks,"
+    " emails, contacts or counts; a section that reads unavailable or empty"
+    " stays plainly unavailable, no speculation. Cover in order: work harness"
+    " state, task board and recent outcomes (names, intents, counts), mailbox"
+    " state (accounts, configured vs not, newest subjects), roster, comms"
+    " channels, AI inference, Vaultwarden, CRM. Keep it a tight operational"
+    " report in plain human words. If a CRM or sync surface is missing, say it"
+    " rides the work harness and is available only through the harness"
+    " connection once the owner wires it - never promise numbers you lack."
+)
+
+
+@router.get("/api/briefing/ai")
+async def briefing_ai(request: Request, _auth: str = Depends(office_write_auth)) -> Any:
+    """The HUD's Nocturnal Briefing button — python twin of node server.js:611.
+
+    Same compose-then-LLM flow as the chief chat: real office state into the
+    prompt, LiteLLM renders it, sync IMAP reads stay off the event loop.
+    CRM/contacts stay harness-deferred by owner decision (the office process
+    never reads the openclaw workspace directly)."""
+    office = office_from_app(request)
+    harness = str(getattr(office, "startup", {}).get("chief_harness", "") or "").lower()
+    litellm_adapter = request.app.state.container.providers.get("infra", {}).get("litellm")
+    litellm_model = getattr(request.app.state.settings, "litellm_model", None)
+
+    def compose() -> str:
+        if harness in HARNESS_PROVIDER:
+            parts = ["DATA (real state only):", _chief_context(request, harness)]
+        else:
+            parts = [
+                "DATA (real state only):",
+                "WORK HARNESS: none selected yet (the owner sets it in the chat panel);",
+                "CRM and cross-platform sync therefore report nothing yet.",
+            ]
+        parts.append(
+            f"AI INFERENCE: {'configured (model: ' + str(litellm_model) + ')' if litellm_adapter is not None and getattr(litellm_adapter, 'configured', False) else 'not configured'}"
+        )
+        parts.append(
+            "VAULT (Vaultwarden): secrets live with the work harness; the office"
+            " process has no direct Vaultwarden leg (by design)."
+        )
+        parts.append(
+            "CRM/CONTACTS: not connected - contacts data rides the work harness;"
+            " reads stay deferred until the harness connection carries them."
+        )
+        parts.append(_channels_note(request))
+        return "\n".join(parts)
+
+    user_content = await anyio.to_thread.run_sync(compose)
+    messages = [
+        {"role": "system", "content": _BRIEFING_SYSTEM},
+        {"role": "user", "content": user_content},
+    ]
+    try:
+        result = await anyio.to_thread.run_sync(_blocking_chat, request, messages)
+    except (InfraFailure, InfraUnavailable) as exc:
+        return _llm_unavailable(exc)
+    except Exception as exc:  # noqa: BLE001 - audited by the registry, re-raised here
+        return _llm_unavailable(exc)
+    from datetime import datetime, timezone
+
+    return {
+        "briefing": result.get("content", ""),
+        "model": result.get("model"),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "organization": "Nocturnal Inc",
+    }
+
+
 @router.get("/api/ai/status")
 async def ai_status(request: Request) -> Any:
     adapter = request.app.state.container.providers.get("infra", {}).get("litellm")

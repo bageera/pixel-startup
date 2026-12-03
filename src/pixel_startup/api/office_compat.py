@@ -9,8 +9,11 @@ Duty", ensure Ghostface — server.js lines 239-284).
 
 Sessions: python now ISSUES them (`v1.<expiry>.<hmac>`, HttpOnly SameSite=Lax
 Path=/ Max-Age=12h) while legacy node cookies stay verifiable (auth.py).
-Proxy-only leftovers (briefing/ai/chat/email/sync/contacts) stay with the node
-upstream; the hardened 403 surfaces (S-02/S-03/S-04) are native here.
+Harness-deferred by owner decision (G36-C5b): briefing/ai is python-native
+(ai_compat, composed from honest office state); contacts/:id and sync status
+wait for the agent-harness connection; chat/email are python-native
+(ai_compat/email_compat). The deprecated node tier is retired - unknown
+paths are simply errors, no upstream exists.
 """
 
 import json
@@ -575,6 +578,8 @@ async def post_move(agent_id: str, request: Request, _auth: str = Depends(office
 
 
 # --- G2 findings ported verbatim (surface stays 403 when node retires) ----------------------
+# --- G36-C5b: CRM/data surfaces are harness-deferred by owner decision. The office
+# ---      process never reads the openclaw workspace; the HUD panels degrade honestly.
 
 
 @router.get("/api/contacts/search")
@@ -583,6 +588,23 @@ async def contacts_search_disabled() -> JSONResponse:
     return JSONResponse(
         {"error": "disabled pending secure rewrite (security finding S-04)"}, status_code=403
     )
+
+
+_HARNESS_DEFERRED = (
+    "contacts data rides the agent harness; not connected from the office"
+    " process (available only through the harness connection)"
+)
+
+
+@router.get("/api/contacts/{contact_id}")
+async def contact_detail_deferred(contact_id: str) -> JSONResponse:
+    del contact_id  # no CRM reads until the harness connection carries them
+    return JSONResponse({"error": _HARNESS_DEFERRED}, status_code=503)
+
+
+@router.get("/api/sync/status")
+async def sync_status_deferred() -> JSONResponse:
+    return JSONResponse({"error": _HARNESS_DEFERRED}, status_code=503)
 
 
 @router.post("/api/email/send")

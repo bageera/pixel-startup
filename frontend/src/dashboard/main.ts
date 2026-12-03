@@ -443,7 +443,7 @@ async function loadBackendOps() {
             ? ` <span class="svc" title="office roster (observed)">👥 ${stateRes.employees.length} in roster</span>` : '';
         body.innerHTML = html + rest + roster;
     } catch (e) {
-        body.innerHTML = '<span class="svc" style="color:var(--warn);">● python backend (api/v1) not reachable from this origin — node-only dev mode; office/compat APIs live</span>';
+        body.innerHTML = '<span class="svc" style="color:var(--warn);">● python backend (api/v1) not reachable from this origin — office/compat APIs live</span>';
     }
 }
 

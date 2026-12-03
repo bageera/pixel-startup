@@ -25,7 +25,6 @@ from pixel_startup.api import (
     chief,
     config_v1,
     email_compat,
-    gateway,
     health,
     office_compat,
     office_layout,
@@ -629,9 +628,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if candidate.is_file():  # office art owns the names; hashed vite bundles ride dist
                 return FileResponse(candidate)
         raise HTTPException(status_code=404, detail="not found")
-    # G20 cut-over: gateway MUST be registered last — it is the catch-all that
-    # routes not-yet-migrated surfaces to the deprecated node (or refuses).
-    app.include_router(gateway.router)
+    # G36-C5b: the node tier is retired — no catch-all, no upstream. Unknown
+    # paths fall through to the not-found handler (plain error envelope).
 
     @app.exception_handler(HTTPException)
     async def _http_exc(_: Request, exc: HTTPException) -> JSONResponse:

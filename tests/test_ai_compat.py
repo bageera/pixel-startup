@@ -296,3 +296,45 @@ def test_g32_chief_channels_observed_and_validated():
             assert "mattermost (internal)" in owner and "NOT configured" in owner
 
     anyio.run(drive)
+
+
+def test_c5b_briefing_ai_composes_real_state_and_rides_the_registry():
+    """The HUD briefing button's python twin: one sanctioned litellm call, honest
+    contact deferral in the prompt, owner-session gated."""
+    async def drive():
+        calls: list = []
+        async with client(litellm_calls=calls) as c:
+            r = await c.get("/api/briefing/ai", headers=AUTH)
+            assert r.status_code == 200
+            data = r.json()
+            assert data["briefing"] == "chat ok" and data["model"] == "stub-model"
+            assert len(calls) == 1 and calls[0]["path"] == "/v1/chat/completions"
+            system = calls[0]["messages"][0]["content"]
+            user = calls[0]["messages"][1]["content"]
+            assert "Charon" in system and "never invent" in system
+            assert "CRM/CONTACTS" in user and "rides the work harness" in user  # deferral is honest
+            assert "AI INFERENCE" in user and "VAULT" in user  # composed from real settings state
+            # owner session required: node required auth on this route too
+            unauth = await c.get("/api/briefing/ai")
+            assert unauth.status_code == 401
+
+    anyio.run(drive)
+
+
+def test_c5b_briefing_ai_with_no_llm_configured_is_502():
+    async def drive():
+        from pixel_startup.config import Settings as _S
+        import shutil, tempfile
+        d = tempfile.mkdtemp(prefix="pixel-ai-brief-")
+        atexit.register(shutil.rmtree, d, ignore_errors=True)
+        async with client() as probe_c:
+            pass  # the fixture client has litellm configured; build a bare app manually
+        settings = _S(pixel_data_dir=d, dashboard_password="x", pixel_api_token="t")
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://t"
+            ) as c:
+                r = await c.get("/api/briefing/ai", headers={"Authorization": "Bearer t"})
+                assert r.status_code == 502  # honest: cannot deliver a briefing without LiteLLM
+    anyio.run(drive)

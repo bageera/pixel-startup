@@ -45,6 +45,47 @@ vite dev page against the served page to keep them honest.
 
 ## Shipped
 
+### C5b — node retirement; CRM is harness-deferred (2026-12-03)
+
+- **Owner decisions honored:** python never reads the openclaw workspace —
+  CRM/contacts/sync reads wait until the agent harness connects and can
+  determine where information lives. The legacy stack retires now; the
+  dashboard/HUD surface the honest state in the meantime.
+- **python twin shipped:** `/api/briefing/ai` (ai_compat, next to the chief
+  chat) — composes the same honest state `_chief_context` grounds (work
+  harness, task board + outcomes, mailboxes, roster, comms channels) plus
+  AI-inference/Vaultwarden/CRM-honesty lines, renders through LiteLLM off
+  the event loop, returns `{briefing, model, timestamp, organization}`;
+  owner-session gated (node's requireAuth parity). CRM stays an explicit
+  "rides the work harness" note in the prompt + prompt rules never invent
+  unread counts.
+- **harness-deferred natives (honest, string-error shapes the HUD already
+  renders):** `/api/contacts/{id}` + `/api/sync/status` → 503
+  "contacts data rides the agent harness…" (office_compat, beside the S-04
+  403s); contact list/detail/interactions and the sync bar degrade without
+  code changes; `/api/version` was already `/api/v1/version` — the HUD
+  module calls the v1 native directly now.
+- **the node tier is gone:** gateway.py deleted — no catch-all, no proxy, no
+  501 upstream; unknown paths answer the plain not-found envelope (test_health
+  + test_gateway + test_office_compat re-pinned; security matrix accepts 404).
+  config.py drops `node_upstream`/`node_upstream_timeout_seconds`.
+  deploy/pixel-stack.yaml: python deployment only (NODE_UPSTREAM env and the
+  `pixel-office-js` / `pixel-legacy-node` rows deleted). Root baseline
+  deleted: server.js, contacts.js, email.js, environments.js, integrations.js,
+  vault.js (~2,300 lines), tests/environments.js + tests/api-baseline.js
+  (they booted server.js itself; the python equivalent pins live in pytest),
+  the node Dockerfile, express/dotenv/ssh2 from package.json (lock regen;
+  `npm test` = the office-loop asset suite). The deployment runbook notes the
+  retirement and points the exec probes at the python deployment.
+- Verified (uvicorn only, dist served): unknown legacy path → 404 envelope;
+  `/api/briefing/ai` 401 unauthed; sync/contacts 503 strings; browser: HUD
+  boots (chars 6, rooms 3, draws ~16), version chip renders from
+  `/api/v1/version` (v1.8.0), the briefing button answers an owner-login
+  prompt without a session.
+- Gates: pytest 392 collected, exit 0 (−3 catch-all tests retired, +2
+  briefing pins, +1 version pin); `npm test` green (office-loop suite);
+  tsc clean; dist rebuilt (dashboard 40.4 kB, HUD 51.1 kB).
+
 ### C5a — production cutover (2026-12-03)
 
 - `Dockerfile.python` gains a `ui` stage (node:22-slim, `npm ci` + `npm run
@@ -185,10 +226,11 @@ vite dev page against the served page to keep them honest.
 
 ## Pending
 
-- C5b (the 5-shape node port → node-tier retirement; see the C5a section for
-  the exact retirement list and the CRM-access owner decision). Resume
-  record: last green commit is C5a.
-- C5b debt notes: the C3/C4 window bridges stay until per-view wiring
-  converts the inline attributes to addEventListener; `noImplicitAny`
-  re-tightens per view during the carve; the root HTMLs delete at C5b (after
-  the cutover they are only the no-build fallback).
+- None in G36. The window bridges stay until per-view wiring converts the
+  inline attributes to addEventListener; `noImplicitAny` re-tightens per view
+  during the carve; the root HTMLs (now only the no-build fallback) delete
+  whenever the dist becomes unconditional. Resume record: last green commit
+  is C5b.
+- Harness-follow-ups live with the openclaw side: when the harness connection
+  lands, the CRM/contacts/sync surfaces come back from the harness-determined
+  location (owner decision recorded in C5b).

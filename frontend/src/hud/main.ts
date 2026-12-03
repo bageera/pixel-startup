@@ -2414,7 +2414,7 @@ setInterval(pollOfficeStatus, 15000);
 applyI18n();
 
 // G24: platform version on the HUD (public /api/version; silent if unreachable)
-fetch('/api/version').then(r => r.ok ? r.json() : null).then(v => {
+fetch('/api/v1/version').then(r => r.ok ? r.json() : null).then(v => {
     if (v && v.version) $('hudVersion').textContent = v.name + ' v' + v.version;
 }).catch(() => null);
 
