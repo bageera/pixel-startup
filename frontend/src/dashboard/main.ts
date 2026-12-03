@@ -329,12 +329,12 @@ function renderGraph() {
         const v = n.views || { state: 'growing', explanation: '' };
         const isCollapsed = G30.collapsed.has(n.id);
         const hasKids = G30.nodes.some(k => k.parent_id === n.id);
-        nodesSvg += `<g transform="translate(${p.x},${p.y})" style="cursor:pointer" onclick="selectGraphNode('${esc(n.id)}')">
+        nodesSvg += `<g transform="translate(${p.x},${p.y})" style="cursor:pointer" data-act="selectGraphNode" data-id="${esc(n.id)}">
             <rect x="0" y="0" width="170" height="34" rx="6" fill="#111827" stroke="${stateColor[v.state as string]}" stroke-width="1.5"></rect>
             <image href="${G30_ICON.replace('%s', v.state as string)}" x="3" y="9" width="16" height="16"></image>
             <text x="24" y="14" font-size="10" fill="#cbd5e1">${esc(n.title.slice(0, 20))}</text>
             <text x="24" y="26" font-size="8" fill="${stateColor[v.state as string]}">${esc(G30_STATE_LABEL[v.state as string])}${n.views && n.views.progress != null ? ' · ' + Math.round((v.progress as number) * 100) + '%' : ''}</text>
-            ${hasKids ? `<text x="158" y="14" font-size="10" fill="#94a3b8" style="pointer-events:all;cursor:pointer" onclick="event.stopPropagation();toggleBranch('${esc(n.id)}')">${isCollapsed ? '▸' : '▾'}</text>` : ''}
+            ${hasKids ? `<text x="158" y="14" font-size="10" fill="#94a3b8" style="pointer-events:all;cursor:pointer" data-act="toggleBranch" data-id="${esc(n.id)}">${isCollapsed ? '▸' : '▾'}</text>` : ''}
         </g>`;
     }
     root.innerHTML = edgesSvg + nodesSvg;
@@ -371,7 +371,7 @@ function selectGraphNode(id: string) {
         <div class="text-xs text-slate-400 mb-2">${esc((n.views || {}).explanation || '')}</div>
         ${n.due_at ? `<div class="text-xs">due: ${esc(n.due_at)}${n.cadence ? ' · cadence ' + esc(n.cadence) : ''}</div>` : ''}
         <div class="text-xs mt-2 font-bold text-slate-400">${n.kind == 'organization' ? 'branches' : 'children'} (${projects.length})${verified ? ' · ' + verified + ' fully verified' : ''}</div>
-        ${projects.map(k => `<div class="text-xs" style="cursor:pointer" onclick="selectGraphNode('${esc(k.id)}')">• ${esc(k.title)} <span style="color:#94a3b8">${esc((k.views || {}).state || '')}</span></div>`).join('') || '<div class="text-xs text-slate-500">none yet</div>'}
+        ${projects.map(k => `<div class="text-xs" style="cursor:pointer" data-act="selectGraphNode" data-id="${esc(k.id)}">• ${esc(k.title)} <span style="color:#94a3b8">${esc((k.views || {}).state || '')}</span></div>`).join('') || '<div class="text-xs text-slate-500">none yet</div>'}
         <div class="text-xs mt-2 font-bold text-slate-400">dependencies</div>
         ${deps.map(e => { const t = g30ById(e.to_id); return `<div class="text-xs">⚠ ${esc(t ? t.title : e.to_id)}</div>`; }).join('') || '<div class="text-xs text-slate-500">none</div>'}`;
 }
@@ -979,18 +979,18 @@ function renderCharacters() {
                 </div>
                 <div class="flex-1 min-w-0">
                     <label class="block text-xs text-slate-400 mb-1">Name</label>
-                    <input type="text" value="${char.name}" onchange="updateCharItem(${char.id}, 'name', this.value)" class="w-full bg-slate-900 border ${isSel ? 'border-blue-400' : 'border-slate-600'} rounded px-3 py-1.5 outline-none text-white text-sm focus:border-blue-400 transition-colors">
+                    <input type="text" value="${char.name}" data-act="charField" data-char-id="${char.id}" data-field="name" class="w-full bg-slate-900 border ${isSel ? 'border-blue-400' : 'border-slate-600'} rounded px-3 py-1.5 outline-none text-white text-sm focus:border-blue-400 transition-colors">
                     <div class="mt-1 text-[11px] ${char.x !== null ? 'text-green-400' : 'text-slate-400'} font-mono">${posText}</div>
                 </div>
                 <div class="flex flex-col items-center gap-2 shrink-0">
                      <div class="flex items-center gap-2" title="Show/Hide character">
                          <span class="text-[10px] text-slate-400 font-semibold uppercase">Visible</span>
                          <label class="relative inline-flex items-center cursor-pointer">
-                             <input type="checkbox" class="sr-only peer" onchange="updateCharItem(${char.id}, 'visible', this.checked)" ${char.visible !== false ? 'checked' : ''}>
+                             <input type="checkbox" class="sr-only peer" data-act="charField" data-char-id="${char.id}" data-field="visible" ${char.visible !== false ? 'checked' : ''}>
                              <div class="w-8 h-4 bg-slate-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-500"></div>
                          </label>
                      </div>
-                     <button onclick="selectCharForPlacement(${char.id})" class="${isSel ? 'bg-blue-600 text-white border border-blue-400 shadow-md' : 'bg-slate-700 text-slate-300 hover:bg-slate-600 border border-slate-600'} w-full text-xs font-bold py-1.5 px-3 rounded-lg transition-colors flex items-center justify-center gap-1">
+                     <button data-act="selectCharForPlacement" data-char-id="${char.id}" class="${isSel ? 'bg-blue-600 text-white border border-blue-400 shadow-md' : 'bg-slate-700 text-slate-300 hover:bg-slate-600 border border-slate-600'} w-full text-xs font-bold py-1.5 px-3 rounded-lg transition-colors flex items-center justify-center gap-1">
                          📍 <span>${isSel ? 'Placing...' : 'Place'}</span>
                      </button>
                 </div>
@@ -998,17 +998,17 @@ function renderCharacters() {
             <div class="grid grid-cols-3 gap-2 mt-2">
                 <div>
                     <label class="block text-[10px] text-slate-400 mb-1 uppercase">Role</label>
-                    <input type="text" placeholder="E.g: Developer" value="${char.role || ''}" onchange="updateCharItem(${char.id}, 'role', this.value)" class="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1 outline-none text-white text-xs focus:border-blue-400 transition-colors">
+                    <input type="text" placeholder="E.g: Developer" value="${char.role || ''}" data-act="charField" data-char-id="${char.id}" data-field="role" class="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1 outline-none text-white text-xs focus:border-blue-400 transition-colors">
                 </div>
                 <div>
                     <label class="block text-[10px] text-slate-400 mb-1 uppercase">Default Room</label>
-                    <select onchange="updateCharItem(${char.id}, 'room', this.value)" class="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1 outline-none text-white text-xs focus:border-blue-400 transition-colors">
+                    <select data-act="charField" data-char-id="${char.id}" data-field="room" class="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1 outline-none text-white text-xs focus:border-blue-400 transition-colors">
                         ${roomOptions}
                     </select>
                 </div>
                 <div>
                     <label class="block text-[10px] text-slate-400 mb-1 uppercase">Personality</label>
-                    <select onchange="updateCharItem(${char.id}, 'personality', this.value)" class="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1 outline-none text-white text-xs focus:border-blue-400 transition-colors">
+                    <select data-act="charField" data-char-id="${char.id}" data-field="personality" class="w-full bg-slate-900 border border-slate-600 rounded px-2 py-1 outline-none text-white text-xs focus:border-blue-400 transition-colors">
                         <option value="Worker" ${char.personality === 'Worker' ? 'selected' : ''}>Worker</option>
                         <option value="Restless" ${char.personality === 'Restless' ? 'selected' : ''}>Restless (Walks)</option>
                         <option value="Lazy" ${char.personality === 'Lazy' ? 'selected' : ''}>Lazy (Chatty)</option>
@@ -1255,8 +1255,8 @@ function renderRoomsList() {
         p.innerHTML = `
             <div class="flex items-center gap-2">
                 <div class="w-4 h-4 rounded shadow-inner shrink-0" style="background-color: ${r.color}"></div>
-                <input type="text" value="${r.name}" onchange="updateRoom(${r.id}, this.value)" class="flex-1 bg-slate-900 border ${isSel ? 'border-purple-400' : 'border-slate-700'} text-xs px-2 py-1 rounded text-white focus:outline-none" onclick="(e)=>e.stopPropagation()">
-                <button onclick="removeRoom(${r.id})" class="text-slate-500 hover:text-red-400 p-1 bg-slate-900 rounded border border-slate-700 shrink-0">
+                <input type="text" value="${r.name}" data-act="updateRoom" data-room-id="${r.id}" class="flex-1 bg-slate-900 border ${isSel ? 'border-purple-400' : 'border-slate-700'} text-xs px-2 py-1 rounded text-white focus:outline-none">
+                <button data-act="removeRoom" data-room-id="${r.id}" class="text-slate-500 hover:text-red-400 p-1 bg-slate-900 rounded border border-slate-700 shrink-0">
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </button>
             </div>
@@ -1276,16 +1276,66 @@ initApp();
 // G36-C3 bridge: the dashboard markup and innerHTML templates still address
 // handlers through inline onclick/onchange attributes, which are compiled in
 // GLOBAL scope (classic-script semantics); module functions are module-scoped.
-// Bridge the interaction surface explicitly until per-view wiring converts the
-// attributes (C4+). Keep this list a superset of every inline-handler name.
-Object.assign(window as unknown as Record<string, unknown>, {
-    checkLogin, exportConfig, importConfig, saveAllAndGoToApp, logout, switchTab,
-    plantIdea, loadGraph, connectNodes, loadScene, saveStartup, handleMinimapClick,
-    applyEnvironmentSelection, setMapBrush, addNewRoom, saveApiKey,
-    selectGraphNode, toggleBranch, updateCharItem, selectCharForPlacement,
-    updateRoom, removeRoom,
-});
+// C6c: the window bridge is gone. One delegated click+change pair resolves
+// every interaction — static markup and rendered templates alike declare
+// data-act (+ data-* args) and dispatch here; nothing touches globals.
+type ActHandler = (el: HTMLInputElement | HTMLElement, ev: Event) => void;
+const ACTS: Record<string, ActHandler> = {
+    switchTab: (el) => switchTab((el as HTMLElement).dataset.tab!),
+    setMapBrush: (el) =>
+        setMapBrush(
+            (el as HTMLElement).dataset.brushType as 'terrain' | 'room',
+            (el as HTMLElement).dataset.brushValue != null
+                ? Number((el as HTMLElement).dataset.brushValue)
+                : null
+        ),
+    exportConfig: () => void exportConfig(),
+    importBrowse: () => ($('importConfigInput') as HTMLInputElement).click(),
+    importConfig: (_el, ev) => void importConfig(ev),
+    saveAllAndGoToApp: () => void saveAllAndGoToApp(),
+    logout: () => void logout(),
+    plantIdea: () => void plantIdea(),
+    refreshGraph: () => void loadGraph(true),
+    connectNodes: () => void connectNodes(),
+    refreshScene: () => void loadScene(true),
+    saveStartup: () => void saveStartup(),
+    addNewRoom: () => void addNewRoom(),
+    saveApiKey: () => void saveApiKey(),
+    applyEnvironmentSelection: () => void applyEnvironmentSelection(),
+    minimap: (_el, ev) => handleMinimapClick(ev as MouseEvent),
+    selectGraphNode: (el) => selectGraphNode((el as HTMLElement).dataset.id!),
+    toggleBranch: (el, ev) => {
+        ev.stopPropagation();
+        toggleBranch((el as HTMLElement).dataset.id!);
+    },
+    selectCharForPlacement: (el) => selectCharForPlacement(Number((el as HTMLElement).dataset.charId)),
+    charField: (_el, ev) => {
+        const row = (ev.target as Element).closest('[data-char-id]') as HTMLElement | null;
+        if (!row) return;
+        const field = row.dataset.field!;
+        const input = ev.target as HTMLInputElement;
+        updateCharItem(Number(row.dataset.charId), field, field === 'visible' ? input.checked : input.value);
+    },
+    updateRoom: (el, ev) => updateRoom(Number((el as HTMLElement).dataset.roomId), (ev.target as HTMLInputElement).value),
+    removeRoom: (el) => void removeRoom(Number((el as HTMLElement).dataset.roomId)),
+};
+
+function wireDashboardEvents() {
+    document.addEventListener('click', (ev) => {
+        const el = (ev.target as Element).closest('[data-act]') as HTMLElement | null;
+        const h = el && ACTS[el.dataset.act!];
+        if (h) h(el, ev);
+    });
+    document.addEventListener('change', (ev) => {
+        const el = (ev.target as Element).closest('[data-act]') as HTMLElement | null;
+        const h = el && ACTS[el.dataset.act!];
+        if (h) h(el, ev);
+    });
+    const form = $('loginForm');
+    if (form) form.addEventListener('submit', (ev) => { ev.preventDefault(); checkLogin(); });
+}
 
 // START
+wireDashboardEvents();
 initApp();
 
