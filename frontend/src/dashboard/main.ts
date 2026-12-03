@@ -63,24 +63,21 @@ let activeRoomId: number | null = null;          // which room we are painting
 let isMouseDown = false;
 
 // AUTH — dashboard shares the office admin session (pixel_session cookie);
-// === G26 api/v1-first fetch: v1 route when the origin speaks it, legacy compat fallback ===
-async function fetchApi(method: string, pathV1: string, pathLegacy: string, payloadBody?: unknown) {
-    const opts = {
+// C6a: the node-era dual-path fallback is retired — every office route is
+// python-native on its /api/v1 path (the /api root twins still serve the
+// no-build fallback page), so the helper is a plain JSON fetch now.
+async function fetchApi(method: string, path: string, payloadBody?: unknown) {
+    return fetch(path, {
         method,
         headers: payloadBody !== undefined ? { 'Content-Type': 'application/json' } : undefined,
         body: payloadBody !== undefined ? JSON.stringify(payloadBody) : undefined
-    };
-    try {
-        const r = await fetch(pathV1, opts);
-        if (r.status !== 404 && r.status < 500) return r;  // v1 answered honestly
-    } catch (e) { /* origin lacks v1 → legacy */ }
-    return fetch(pathLegacy, opts);
+    });
 }
 
 // /api/auth/check is server truth: valid session → straight in, else login.
 async function initApp() {
     try {
-        const r = await fetchApi('GET', '/api/v1/auth/check', '/api/auth/check');
+        const r = await fetchApi('GET', '/api/v1/auth/check');
         if (r.ok) {
             sessionStorage.setItem('pixelAdminAuth', 'true');
             await showDashboard();
@@ -382,10 +379,11 @@ function selectGraphNode(id: string) {
 async function plantIdea() {
     const title = $('newIdeaTitle').value.trim();
     if (!title) return;
-    // G36-C3: pre-port these calls passed the payload in pathLegacy, so the
+    // G36-C3 fixed a pre-port bug where these calls passed the payload in the
+    // then-legacy argument; since C6a the payload simply rides payloadBody:
         // POST body was never sent (plant seed / edge link silently no-oped); the
         // v1 path is repeated as the legacy arg so the body rides payloadBody.
-        await fetchApi('POST', '/api/v1/graph/nodes', '/api/v1/graph/nodes', { kind: 'idea', title });
+        await fetchApi('POST', '/api/v1/graph/nodes', { kind: 'idea', title });
     $('newIdeaTitle').value = '';
     await loadGraph();
 }
@@ -395,7 +393,7 @@ async function connectNodes() {
     const to = $('edgeTo').value;
     const kind = $('edgeKind').value;
     if (from === to) return;
-    await fetchApi('POST', '/api/v1/graph/edges', '/api/v1/graph/edges', { from_id: from, to_id: to, kind });
+    await fetchApi('POST', '/api/v1/graph/edges', { from_id: from, to_id: to, kind });
     await loadGraph();
 }
 
@@ -677,13 +675,13 @@ async function loadMoveIn() {
     const box = $('moveInChecks');
     try {
         const [mvRes, cfgRes] = await Promise.all([
-            fetchApi('GET', '/api/v1/move-in', '/api/move-in'),
-            fetchApi('GET', '/api/v1/config', '/api/config')
+            fetchApi('GET', '/api/v1/move-in'),
+            fetchApi('GET', '/api/v1/config')
         ]);
         const mv = mvRes.ok ? await mvRes.json() : null;
         const cfg = cfgRes.ok ? await cfgRes.json() : null;
         // version tag (same payload the office HUD uses)
-        fetchApi('GET', '/api/v1/version', '/api/version').then(r => r.ok ? r.json() : null).then(v => {
+        fetchApi('GET', '/api/v1/version').then(r => r.ok ? r.json() : null).then(v => {
             if (v) $('dpiVersion').textContent = '· ' + v.name + ' v' + v.version;
         }).catch(() => null);
         if (mv && box) {
@@ -707,13 +705,13 @@ async function saveStartup() {
     const status = $('moveInChecks');
     try {
         // Carry the full current config so this POST never resets agents/rooms
-        const configRes = await fetchApi('GET', '/api/v1/config', '/api/config');
+        const configRes = await fetchApi('GET', '/api/v1/config');
         const config = await configRes.json();
         config.startup = {
             direction: $('startupDirection').value.trim(),
             goals: $('startupGoals').value.split(',').map(g => g.trim()).filter(Boolean),
         };
-        const res = await fetchApi('POST', '/api/v1/config', '/api/config', config);
+        const res = await fetchApi('POST', '/api/v1/config', config);
         if (res.status === 401) {
             status.innerHTML = '<span style="color:#f87171;">Session expired — login again</span>';
             return;
@@ -757,9 +755,9 @@ async function applyEnvironmentSelection() {
     const status = $('envStatus');
     try {
         // Carry the full current config so this POST never resets agents/rooms
-        const configRes = await fetchApi('GET', '/api/v1/config', '/api/config');
+        const configRes = await fetchApi('GET', '/api/v1/config');
         const config = await configRes.json();
-        const res = await fetchApi('POST', '/api/v1/config', '/api/config', { ...config, environment: envId });
+        const res = await fetchApi('POST', '/api/v1/config', { ...config, environment: envId });
         if (res.status === 401) {
             status.textContent = 'Session expired — login again';
             return;
@@ -783,9 +781,9 @@ async function loadAllData() {
     try {
         // Load from server
         const [configRes, collisionRes, roomsRes] = await Promise.all([
-            fetchApi('GET', '/api/v1/config', '/api/config').catch(() => null),
-            fetchApi('GET', '/api/v1/collision', '/api/collision').catch(() => null),
-            fetchApi('GET', '/api/v1/rooms', '/api/rooms').catch(() => null)
+            fetchApi('GET', '/api/v1/config').catch(() => null),
+            fetchApi('GET', '/api/v1/collision').catch(() => null),
+            fetchApi('GET', '/api/v1/rooms').catch(() => null)
         ]);
 
         // 1. Characters from server
@@ -853,13 +851,13 @@ async function saveToServer() {
             active: c.visible !== false
         }));
 
-        await fetchApi('POST', '/api/v1/config', '/api/config', { agents: agentsConfig, rooms: aiRooms.map(r => ({ name: r.name, x: r.x || 0, y: r.y || 0 })) });
+        await fetchApi('POST', '/api/v1/config', { agents: agentsConfig, rooms: aiRooms.map(r => ({ name: r.name, x: r.x || 0, y: r.y || 0 })) });
 
         // Save collision
-        await fetchApi('POST', '/api/v1/collision', '/api/collision', collisionMap);
+        await fetchApi('POST', '/api/v1/collision', collisionMap);
 
         // Save rooms
-        await fetchApi('POST', '/api/v1/rooms', '/api/rooms', aiRooms);
+        await fetchApi('POST', '/api/v1/rooms', aiRooms);
 
         console.log('Saved to server');
         return true;
