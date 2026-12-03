@@ -608,6 +608,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def _index() -> FileResponse:
         return _page_response("index.html")
 
+    @app.get("/index.html", include_in_schema=False)
+    async def _index_by_name() -> FileResponse:
+        return _page_response("index.html")
+
     @app.get("/dashboard.html", include_in_schema=False)
     async def _dashboard() -> FileResponse:
         return _page_response("dashboard.html")

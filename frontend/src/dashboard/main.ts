@@ -874,7 +874,7 @@ async function autoSave() {
 
 async function saveAllAndGoToApp() {
     await saveToServer();
-    window.location.href = 'index.html';
+    window.location.href = '/';  // '/' and '/dashboard.html' are the routed pages
 }
 
 function exportConfig() {
