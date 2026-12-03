@@ -14,8 +14,12 @@
 
 function createEnvLayer(canvas) {
   const layer = document.createElement('canvas');
-  layer.width = canvas.width;
-  layer.height = canvas.height;
+  // The page render ctx is DPR-scaled (logical 640x800 draw space); keep the
+  // env layer in LOGICAL units so office.draw's 1:1 art covers it and the
+  // scaled target does the smooth upscale at blit time.
+  const dpr = window.__pixelDpr || 1;
+  layer.width = canvas.width / dpr;
+  layer.height = canvas.height / dpr;
   const lctx = layer.getContext('2d');
   lctx.imageSmoothingEnabled = false;
   let builtFrom = null; // background sprite identity the layer was drawn from

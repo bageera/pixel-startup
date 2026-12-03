@@ -172,9 +172,23 @@ window.addEventListener('DOMContentLoaded', () => {
     refreshOwnerState();
 });
         const canvas = $('gameCanvas');
+// HiDPI render: the physical backing store doubles (fixed 2x regardless of
+// devicePixelRatio — the owner asked for smooth sprites/backgrounds on every
+// screen) while every draw keeps its logical 640x800 coordinates via
+// ctx.scale, so sprites/backgrounds upscale with smoothing instead of blocky
+// nearestPixels. office-render.js reads __pixelDpr to keep its env layer in
+// logical units.
+const PIXEL_DPR = 2;
+canvas.width = Math.round(640 * PIXEL_DPR);
+canvas.height = Math.round(800 * PIXEL_DPR);
+canvas.style.width = '640px';
+canvas.style.height = '800px';
 const ctx = canvas.getContext('2d');
 (window as unknown as Record<string, unknown>).ctx = ctx; // office-render.js draws name labels via the bare page-global ctx
-ctx.imageSmoothingEnabled = false;
+(window as unknown as Record<string, unknown>).__pixelDpr = PIXEL_DPR;
+ctx.imageSmoothingEnabled = true;
+ctx.imageSmoothingQuality = 'high';
+ctx.scale(PIXEL_DPR, PIXEL_DPR);
 
 // Configuration
 const TILE_SIZE = 32;
