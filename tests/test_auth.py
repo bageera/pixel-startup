@@ -56,6 +56,32 @@ def test_session_cookie_reject_expired_and_bad_sig() -> None:
     anyio.run(drive)
 
 
+def test_kiosk_login_issues_a_shared_session() -> None:
+    """No dashboard password (kiosk node parity) + a secret: the office login
+    still sets the real cookie, so HUD and dashboard share ONE session and
+    /api/v1/auth/check answers 200 instead of demanding a login every visit."""
+    async def drive() -> None:
+        app = create_app(
+            Settings(pixel_session_secret="sectest", pixel_allow_no_password=True)  # type: ignore[call-arg]
+        )
+        app.state.ready = True
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://t"
+        ) as c:
+            r = await c.post("/api/auth/login", json={"password": "anything"})
+            assert r.status_code == 200 and r.json()["success"] is True
+            set_cookie = r.headers.get("set-cookie", "")
+            assert set_cookie.startswith(f"{COOKIE_NAME}=")  # a REAL session, not just success
+            # the same cookie validates the dashboard's session check...
+            check = await c.get("/api/v1/auth/check")
+            assert check.status_code == 200
+            # ...AND the strict require_auth surfaces (ping) — a real session
+            pong = await c.get("/api/v1/ping")
+            assert pong.status_code == 200 and pong.json()["auth"] == "session"
+
+    anyio.run(drive)
+
+
 def test_fail_closed_when_secrets_unset() -> None:
     async def drive() -> None:
         app = create_app(Settings())

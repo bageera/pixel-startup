@@ -377,6 +377,19 @@ async def auth_login(request: Request) -> Response:
     office = office_from_app(request)
     settings = office.settings
     if not settings.dashboard_password:  # AUTH_ENABLED == !!DASHBOARD_PASSWORD (node)
+        # Kiosk mode still issues a REAL session (post-C5b there is one process,
+        # one secret, one cookie): without this the dashboard's /api/
+        # v1/auth/check can never validate and demands a login on every visit
+        # while the HUD "logged in" harmlessly. No secret => nothing to sign,
+        # fail-open stays exactly as node's kiosk parity did.
+        secret = settings.pixel_session_secret
+        if secret:
+            from pixel_startup.security.auth import create_session_cookie
+
+            cookie_value = create_session_cookie(secret, ttl_seconds=12 * 3600)
+            return JSONResponse(
+                {"success": True}, headers={"Set-Cookie": _cookie(cookie_value, 12 * 3600)}
+            )
         return JSONResponse({"success": True})
     if _rate_limited(request, office):
         return JSONResponse(

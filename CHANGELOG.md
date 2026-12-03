@@ -3,6 +3,19 @@
 All notable changes to **Pixel Startup** (formerly "Pixel Office"; the visual environment keeps that name) are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **HUD and dashboard demanded two logins:** they already share the one
+  `pixel_session` cookie (one process, one secret, one `/api/auth/login`
+  since C5b), but kiosk deployments (no `DASHBOARD_PASSWORD`) returned
+  `success` with no cookie at all, so `/api/v1/auth/check` could never
+  validate and the dashboard login-walled on every visit even after the HUD
+  "logged in". The office login now issues the real 12h session cookie in
+  kiosk mode too (when a session secret exists); no secret keeps node's
+  fail-open parity. Pinned: the issued cookie answers `/api/v1/auth/check`
+  200 AND the strict `/api/v1/ping` session guard.
+
 ## [1.8.1] - 2026-12-03
 
 ### Added
