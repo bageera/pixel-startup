@@ -186,8 +186,8 @@ canvas.style.height = '800px';
 const ctx = canvas.getContext('2d');
 (window as unknown as Record<string, unknown>).ctx = ctx; // office-render.js draws name labels via the bare page-global ctx
 (window as unknown as Record<string, unknown>).__pixelDpr = PIXEL_DPR;
-ctx.imageSmoothingEnabled = true;
-ctx.imageSmoothingQuality = 'high';
+// Crisp 2x: nearest-neighbor upscale (2x2 blocks) — high-res pixel art, no bilinear fuzz.
+ctx.imageSmoothingEnabled = false;
 ctx.scale(PIXEL_DPR, PIXEL_DPR);
 
 // Configuration
