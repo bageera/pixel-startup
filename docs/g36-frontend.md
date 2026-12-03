@@ -45,6 +45,21 @@ vite dev page against the served page to keep them honest.
 
 ## Shipped
 
+### C2 — typed API client (2026-12-03)
+
+- `tools/gen-api-types.py`: offline `get_openapi()` dump →
+  `frontend/src/api/openapi.json` (77 paths). `PIXEL_DATA_DIR` is a throwaway
+  dir so factory-time reads/seeding never touch live `data/`; app never served
+  (no lifespan). Regen is `npm run gen-api` — rerun whenever the API changes.
+- `openapi-typescript` → `schema.d.ts` (3,621 lines); `client.ts` is thin:
+  `jsonFetch` passthrough of the backend error envelope (status rides the
+  Error), plus three typed helpers (`config`/`rooms`/`messages`) proving the
+  pattern. Surface helpers land per C3/C4 need, never speculatively.
+- Version note: typescript pinned `^5.9.2` — TS 7.0.2 (native) conflicts with
+  `openapi-typescript@7`'s `typescript@^5.x` peer range.
+- Verified: gen green; `npm run build` (tsc --noEmit over `src` incl.
+  `client.ts`) green.
+
 ### C1 — toolchain scaffold (2026-12-03)
 
 - `frontend/package.json` (devDeps: vite, typescript; `dev`/`build` scripts —
@@ -60,4 +75,6 @@ vite dev page against the served page to keep them honest.
 
 ## Pending
 
-- C2, C3, C4, C5 (in order; C5 coordinates with the 5-shape node port).
+- C3 (dashboard split), C4 (HUD split), C5 (cutover + node retirement, in
+  order; C5 coordinates with the 5-shape node port). Resume record: last green
+  commit is C2.

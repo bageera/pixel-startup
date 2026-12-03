@@ -4,11 +4,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "gen-api": "python3 ../tools/gen-api-types.py && openapi-typescript src/api/openapi.json -o src/api/schema.d.ts",
     "build": "tsc --noEmit && vite build"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "typescript": "^7.0.2",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3",
     "vite": "^8.4.1"
   }
 }
