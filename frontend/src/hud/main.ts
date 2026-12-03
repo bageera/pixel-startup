@@ -1789,7 +1789,13 @@ setInterval(async () => {
             // Get current config from server
             const response = await fetch('/api/config');
             const config = await response.json();
-            
+
+            // G22 live reflection: the dashboard environment selector writes
+            // config server-side; apply here (applyEnvironment no-ops on repeats)
+            if (config.environment && config.environment !== window.ENV.id) {
+                void applyEnvironment(config.environment);
+            }
+
             // Update positions
             window.characters.forEach(char => {
                 let agent = config.agents.find(a => a.id === char.id);
