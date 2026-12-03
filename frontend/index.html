@@ -35,8 +35,9 @@
         }
         
         /* !important: the G32 chip blocks carry inline display:flex, which beats
-           any stylesheet rule — without it the HUD never fully retracts. */
-        #ui.hud-hidden > *:not(#hudCollapse) { display: none !important; }
+           any stylesheet rule. Collapsed keeps the setup details (runtime +
+           office status chips) visible and retracts everything else. */
+        #ui.hud-hidden > *:not(#hudCollapse):not(#runtimeChips):not(#officeStatusChips) { display: none !important; }
         #hudCollapse { display: inline-block; }
 
         /* Panel dock: undocked = a dock affordance in the tab bar; docked = the panel
