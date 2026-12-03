@@ -460,77 +460,67 @@ async function loadChiefPanel() {
         const rows = ([['office', 'office chat (always)', null, true]]
             .concat([['mattermost', 'Mattermost (internal)', data.configured && data.configured.mattermost, false],
                      ['email', 'Email (external, owner-approval send)', data.configured && data.configured.email, false]]) as [string, string, boolean | null | undefined, boolean][]);
+        const cellHead = (label: string) => `<div class="text-[10px] font-bold uppercase tracking-wide" style="color:var(--text-dim);">${label}</div>`;
         body.innerHTML =
-            `<b style="color:var(--text);">${harness}</b> communicates in: ` +
+            `<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:10px 24px; width:100%;">` +
+            // Cell 1: channels — what the Director may communicate in
+            `<div style="display:flex; flex-direction:column; gap:4px;">
+                ${cellHead('Director: ' + harness + ' — channels')}
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">` +
             rows.map(([id, label, configured, fixed]) =>
-                `<label style="margin-right:10px;cursor:${fixed ? 'default' : 'pointer'};" title="${fixed ? 'the office chat itself' : (configured ? 'configured — live delivery possible' : 'selected but NOT configured (no live creds yet — honest offline)')}">` +
-                `<input type="checkbox" data-chief-channel="${id}" ${fixed ? 'checked disabled' : (_chiefAllowed.includes(id) ? 'checked' : '')} style="vertical-align:middle;"> ${label}` +
+                `<label style="display:flex; align-items:center; gap:3px; cursor:${fixed ? 'default' : 'pointer'};" title="${fixed ? 'the office chat itself' : (configured ? 'configured — live delivery possible' : 'selected but NOT configured (no live creds yet — honest offline)')}">` +
+                `<input type="checkbox" data-chief-channel="${id}" ${fixed ? 'checked disabled' : (_chiefAllowed.includes(id) ? 'checked' : '')}> ${label}` +
                 (configured === false ? ' <i style="opacity:.6;">(not configured)</i>' : '') +
                 `</label>`).join('') +
-            `<button id="chiefChannelsSave" class="bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-bold py-0.5 px-2 rounded">Save</button> <span id="chiefMsg" style="color:var(--ok);"></span>` +
-            `<span style="border-left:1px solid #26263a; padding-left:10px;">Office grows with the org: ` +
-            `<select id="chiefThemeSel" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200" title="Office of Requirement theme — same organization, different interpretation">
-                <option value="garage">Garage (bench rows)</option>
-                <option value="subbasement">Sub-basement (consoles)</option>
-                <option value="firehouse">Firehouse (equipment bays)</option>
-            </select> ` +
-            `<button id="officeApplyBtn" class="bg-green-700 hover:bg-green-600 text-white text-xs font-bold py-0.5 px-2 rounded" title="Materialize the office from the current organization (assigned workers only — existence never mints furniture). One structural change = one regeneration, never per-frame.">Grow office</button> ` +
-            `<span id="officeMsg" style="color:var(--ok);"></span></span>`;
-        $('chiefChannelsSave').onclick = saveChiefChannels;
-        const themeSel = $('chiefThemeSel');
-        try {
-            const cfg = await (await fetch('/api/config')).json();
-            themeSel.value = (cfg.startup || {}).office_theme || 'garage';
-        } catch (e) {}
-        themeSel.addEventListener('change', async () => {
-            const t = await fetch('/api/v1/office/layout/theme', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ theme: themeSel.value })
-            });
-            const o = $('officeMsg');
-            if (t.ok) { o.textContent = 'theme saved — press Grow office to materialize'; }
-            else { o.style.color = 'var(--bad)'; o.textContent = 'theme rejected'; }
-        });
-        $('officeApplyBtn').onclick = async () => {
-            const o = $('officeMsg');
-            try {
-                const r = await fetch('/api/v1/office/layout/apply', { method: 'POST' });
-                if (!r.ok) throw new Error('http ' + r.status);
-                const data = await r.json();
-                o.textContent = `materialized: ${data.rooms.length} rooms · stage ${data.stage} · ${data.environment}`;
-                setTimeout(() => { o.textContent = ''; }, 4000);
-            } catch (e) {
-                o.style.color = 'var(--bad)';
-                o.textContent = 'grow failed (' + e.message + ')';
-            }
-        };
-        $('chiefChannelsSave').onclick = saveChiefChannels;
+            `<span style="display:inline-flex; align-items:center; gap:6px;">
+                <button id="chiefChannelsSave" class="bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-bold py-0.5 px-2 rounded">Save</button>
+                <span id="chiefMsg" style="color:var(--ok);"></span>
+            </span>
+                </div>
+            </div>` +
+            // Cell 2: office theme
+            `<div style="display:flex; flex-direction:column; gap:4px;">
+                ${cellHead('Office theme')}
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <select id="chiefThemeSel" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200" title="Office of Requirement theme — same organization, different interpretation">
+                        <option value="garage">Garage (bench rows)</option>
+                        <option value="subbasement">Sub-basement (consoles)</option>
+                        <option value="firehouse">Firehouse (equipment bays)</option>
+                    </select>
+                    <button id="officeApplyBtn" class="bg-green-700 hover:bg-green-600 text-white text-xs font-bold py-0.5 px-2 rounded" title="Materialize the office from the current organization (assigned workers only — existence never mints furniture). One structural change = one regeneration, never per-frame.">Grow office</button>
+                    <span id="officeMsg" style="color:var(--ok);"></span>
+                </div>
+            </div>` +
+            // Cell 3: worker binding
+            `<div style="display:flex; flex-direction:column; gap:4px;">
+                ${cellHead('Worker binding')}
+                <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;" title="Register + bind + verify this worker to the harness (POST /api/v1/office/onboard). Same worker id = move to the chosen harness. Grants: delegate task + email read.">
+                    <input id="assignEmpId" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200" placeholder="worker id…" style="width:110px;">
+                    <input id="assignEmpName" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200" placeholder="name…" style="width:100px;">
+                    <select id="assignHarness" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200">
+                        <option value="openclaw">openclaw</option><option value="hermes">hermes</option>
+                    </select>
+                    <button id="assignBtn" class="bg-blue-700 hover:bg-blue-600 text-white text-xs font-bold py-0.5 px-2 rounded">Assign →</button>
+                    <button id="assignRefresh" class="bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-bold py-0.5 px-2 rounded" title="Refresh roster + tasks">↻</button>
+                    <span id="tasksStrip" style="color:var(--text);">tasks: …</span>
+                    <span id="assignMsg" style="color:var(--ok);"></span>
+                </div>
+            </div>` +
+            // Cell 4: dispatch
+            `<div style="display:flex; flex-direction:column; gap:4px;">
+                ${cellHead('Dispatch')}
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <select id="delegateTarget" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200" title="Verified-bound worker"><option value="">worker…</option></select>
+                    <input id="delegateObjective" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200" placeholder="objective…" style="width:240px;">
+                    <label class="text-xs flex items-center gap-1" style="color:var(--text);cursor:pointer;"><input type="checkbox" id="delegatePlan"> plan review</label>
+                    <button id="delegateBtn" class="bg-purple-700 hover:bg-purple-600 text-white text-xs font-bold py-0.5 px-2 rounded" title="POST /api/v1/capabilities/execute delegate.<harness>.task — row persisted before dispatch; openclaw executes via chat-completions, hermes cancels honestly (B5).">Dispatch</button>
+                    <span id="delegateMsg" style="color:var(--ok);"></span>
+                </div>
+            </div>
+            </div>`;
+
         // G36-3: assign a worker to a harness (CHO action; re-onboarding the
         // same employee_id reassigns/moves it — onboard is an upsert).
-        const assignBar = document.createElement('span');
-        assignBar.style.cssText = 'border-left:1px solid #26263a; padding-left:10px; display:flex; gap:4px; align-items:center; flex-wrap:wrap;';
-        assignBar.innerHTML =
-            `<input id="assignEmpId" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200" placeholder="worker id…" style="width:110px;"> ` +
-            `<input id="assignEmpName" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200" placeholder="name…" style="width:100px;"> ` +
-            `<select id="assignHarness" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200">
-                <option value="openclaw">openclaw</option><option value="hermes">hermes</option>
-            </select> ` +
-            `<button id="assignBtn" class="bg-blue-700 hover:bg-blue-600 text-white text-xs font-bold py-0.5 px-2 rounded" title="Register + bind + verify this worker to the harness (POST /api/v1/office/onboard). Same worker id = move to the chosen harness. Grants: delegate task + email read.">Assign →</button> ` +
-            `<button id="assignRefresh" class="bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-bold py-0.5 px-2 rounded" title="Refresh roster + tasks">↻</button> ` +
-            `<span id="tasksStrip" style="color:var(--text);">tasks: …</span>` +
-            `<span id="assignMsg" style="color:var(--ok);"></span>`;
-        body.appendChild(assignBar);
-        // G36-4: delegate a task to a bound worker (owner session; the task
-        // row persists BEFORE dispatch and dispatch is audited + honest).
-        const delegateBar = document.createElement('span');
-        delegateBar.style.cssText = 'display:flex; gap:4px; align-items:center; flex-wrap:wrap; width:100%;';
-        delegateBar.innerHTML =
-            `<select id="delegateTarget" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200" title="Verified-bound worker"><option value="">worker…</option></select> ` +
-            `<input id="delegateObjective" class="bg-slate-900 border border-slate-600 rounded text-xs p-0.5 text-slate-200" placeholder="objective…" style="width:240px;"> ` +
-            `<label class="text-xs" style="color:var(--text);cursor:pointer;"><input type="checkbox" id="delegatePlan" style="vertical-align:middle;"> plan review</label> ` +
-            `<button id="delegateBtn" class="bg-purple-700 hover:bg-purple-600 text-white text-xs font-bold py-0.5 px-2 rounded" title="POST /api/v1/capabilities/execute delegate.<harness>.task — row persisted before dispatch; openclaw executes via chat-completions, hermes cancels honestly (B5).">Dispatch</button> ` +
-            `<span id="delegateMsg" style="color:var(--ok);"></span>`;
-        body.appendChild(delegateBar);
         $('delegateBtn').onclick = delegateTask;
         $('assignBtn').onclick = assignAgent;
         $('assignRefresh').onclick = refreshTasksStrip;
