@@ -1,11 +1,423 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <title>Pixel Startup — frontend scaffold</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pixel Office — Pixel Startup Agent Visualizer</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #2d2d2d;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 20px;
+            min-height: 100vh;
+            font-family: 'Courier New', monospace;
+        }
+        
+        #gameContainer {
+            position: relative;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            flex-shrink: 0;
+        }
+        
+        canvas {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            background: #e8e4d9;
+        }
+        
+        #ui.hud-hidden > *:not(#hudCollapse) { display: none; }
+        #hudCollapse { display: inline-block; }
+
+        /* Panel dock: undocked = a dock affordance in the tab bar; docked = the panel
+           slides away and a fixed handle appears at the viewport's right edge. The
+           handle lives OUTSIDE #controlPanel (a transformed ancestor would re-anchor
+           position:fixed). */
+        #controlPanel { transform: translateX(0); transition: transform .25s ease-out; }
+        #panelUndock { display: none; }
+        body.panel-docked { overflow-x: hidden; }
+        body.panel-docked #controlPanel { transform: translateX(calc(100% + 6px)); }
+        body.panel-docked #panelDock { display: none; }
+        body.panel-docked #panelUndock {
+            display: flex; position: fixed; right: 0; top: 20px; z-index: 60;
+            width: 26px; height: 72px; align-items: center; justify-content: center;
+            background: #111827; border: 1px solid #374151; border-right: 0;
+            border-radius: 4px 0 0 4px; color: #9ca3af;
+        }
+        body.panel-docked #panelUndock:hover { color: #d1d5db; }
+
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.8);
+            color: #fff;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 12px;
+            pointer-events: none;
+        }
+        
+        /* Fix Log visibility */
+        .hidden {
+            display: none !important;
+        }
+        #viewLog:not(.hidden) {
+            display: flex !important;
+        }
+        #logEntries > div {
+            display: flex !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+        }
+        
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+.pixel-lite *, .pixel-lite *::before, .pixel-lite *::after { animation: none !important; transition: none !important; filter: none !important; }
+    </style>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="assets/office-loop.js"></script>
+    <script src="assets/office-render.js"></script>
+    <script>
+        // === i18n (EN/ES). Keys below; static markup uses data-i18n / data-i18n-ph / data-i18n-title.
+        const I18N = {
+            en: {
+                aiDirector: 'AI Director', log: 'Log', dashboard: 'Dashboard', email: 'Email', contacts: 'Contacts',
+                time: 'Time:',
+                briefing: 'Nocturnal Briefing',
+                briefingLoading: 'Charon is preparing the briefing...',
+                noBriefing: 'No briefing available.',
+                briefingFailed: 'Failed to get briefing: ',
+                ollamaNotConfigured: 'AI API (LiteLLM) not configured. Using basic mode...',
+                ollamaConnError: 'Connection error with the AI API (LiteLLM). Check server availability.',
+                sessionStarted: 'Session started. Ask characters to perform tasks.',
+                systemGuide: 'System Guide',
+                exampleCommand: 'Example: "Tell Charon to go to the Archives" or "Wardog, I want you to sit down and work"',
+                inputPh: 'Type your command...',
+                voiceTitle: 'Voice dictation',
+                selectFilter: 'Select at least one filter',
+                noEntries: 'No entries for this filter',
+                loadingAccounts: 'Loading accounts...',
+                syncStatus: 'Loading sync status...',
+                contactPh: 'Search contacts by name, email, or org...',
+                emailBack: '← Back',
+                contactBack: '← Back to List',
+                loading: 'Loading...',
+                offline: 'offline',
+                session: 'session', sessions: 'sessions',
+                channels: 'channels',
+                model: 'model', models: 'models',
+                ownerLogin: 'Owner login',
+                ownerLoginTitle: 'Owner login (AI Director + briefings)',
+                ownerActive: 'Owner · session active',
+                ownerActiveTitle: 'Owner session active — AI Director and briefings unlocked',
+                panelDock: 'Dock / show panel',
+                approveDispatch: 'Approve & dispatch',
+                loginNeeded: 'Owner login required — use the 🔒 lock above.',
+                officeStatus: 'office status', live: 'live', bindingVerified: 'runtime binding verified'
+            },
+            es: {
+                aiDirector: 'Director IA', log: 'Registro', dashboard: 'Panel', email: 'Correo', contacts: 'Contactos',
+                time: 'Tiempo:',
+                briefing: 'Informe Nocturnal',
+                briefingLoading: 'Charon está preparando el informe...',
+                noBriefing: 'No hay informe disponible.',
+                briefingFailed: 'Error al obtener el informe: ',
+                ollamaNotConfigured: 'API de IA (LiteLLM) sin configurar. Modo básico...',
+                ollamaConnError: 'Error de conexión con la API de IA (LiteLLM). Verifica la disponibilidad del servidor.',
+                sessionStarted: 'Sesión iniciada. Pide a los personajes que realicen tareas.',
+                systemGuide: 'Guía del sistema',
+                exampleCommand: 'Ejemplo: «Dile a Charon que vaya a los Archivos» o «Wardog, siéntate a trabajar»',
+                inputPh: 'Escribe tu comando...',
+                voiceTitle: 'Dictado por voz',
+                selectFilter: 'Selecciona al menos un filtro',
+                noEntries: 'Sin entradas para este filtro',
+                loadingAccounts: 'Cargando cuentas...',
+                syncStatus: 'Cargando estado de sincronización...',
+                contactPh: 'Busca contactos por nombre, email u organización...',
+                emailBack: '← Volver',
+                contactBack: '← Volver a la lista',
+                loading: 'Cargando...',
+                offline: 'sin conexión',
+                session: 'sesión', sessions: 'sesiones',
+                channels: 'canales',
+                model: 'modelo', models: 'modelos',
+                ownerLogin: 'Acceso propietario',
+                ownerLoginTitle: 'Acceso de propietario (Director IA + informes)',
+                ownerActive: 'Propietario · sesión activa',
+                ownerActiveTitle: 'Sesión de propietario activa — Director IA e informes desbloqueados',
+                panelDock: 'Anclar / mostrar panel',
+                approveDispatch: 'Aprobar y enviar',
+                loginNeeded: 'Se requiere acceso de propietario — usa el candado 🔒 arriba.',
+                officeStatus: 'estado de la oficina', live: 'en vivo', bindingVerified: 'enlace de ejecución verificado'
+            }
+        };
+        let LANG = localStorage.getItem('pixel_lang') ||
+            (((navigator.language || 'en').toLowerCase().startsWith('es')) ? 'es' : 'en');
+
+        function t(key) {
+            const d = I18N[LANG] || I18N.en;
+            return (key in d) ? d[key] : (I18N.en[key] ?? key);
+        }
+
+        function applyI18n() {
+            document.documentElement.lang = LANG;
+            document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+            document.querySelectorAll('[data-i18n-ph]').forEach(el => el.placeholder = t(el.dataset.i18nPh));
+            document.querySelectorAll('[data-i18n-title]').forEach(el => el.title = t(el.dataset.i18nTitle));
+            const label = document.getElementById('langLabel');
+            if (label) label.textContent = LANG.toUpperCase();
+            // Re-render JS-owned strings (presence chips) in the active language
+            if (typeof pollRuntimePresence === 'function') pollRuntimePresence();
+        }
+
+        function setLang(lang) {
+            LANG = lang;
+            localStorage.setItem('pixel_lang', lang);
+            applyI18n();
+            renderOwnerAuth();
+        }
+
+        // G28: HUD collapse — hide all overlay chrome except the toggle itself.
+        function toggleHud() {
+            const ui = document.getElementById('ui');
+            const hidden = ui.classList.toggle('hud-hidden');
+            localStorage.setItem('pixel_hud_hidden', hidden ? '1' : '0');
+        }
+
+        // restore G28 HUD state at boot
+        if (localStorage.getItem('pixel_hud_hidden') === '1') {
+            // G32 graceful degradation: resource-constrained devices drop animation/effects
+if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (navigator.deviceMemory && navigator.deviceMemory <= 2))
+  document.documentElement.classList.add('pixel-lite');
+window.addEventListener('DOMContentLoaded', () => document.getElementById('ui').classList.add('hud-hidden'));
+        }
+
+        // Panel dock — slide the control panel away; the tab-bar button re-pins to the
+        // right edge as a fixed handle. Preference survives reload.
+        function togglePanelDock() {
+            const docked = document.body.classList.toggle('panel-docked');
+            document.documentElement.style.overflowX = docked ? 'hidden' : '';
+            localStorage.setItem('pixel_panel_docked', docked ? '1' : '0');
+        }
+
+        // Owner auth chip — state is SERVER truth (auth/check), never a client-side flag.
+        let OWNER_AUTHED = false;
+        function renderOwnerAuth() {
+            const btn = document.getElementById('ownerLoginBtn');
+            if (!btn) return;
+            // t() values are trusted constants (not user data) — static-safe innerHTML
+            btn.innerHTML = OWNER_AUTHED ? '<span style="color:#4ade80;">🔓</span> ' + t('ownerActive')
+                                         : '🔒 ' + t('ownerLogin');
+            btn.title = OWNER_AUTHED ? t('ownerActiveTitle') : t('ownerLoginTitle');
+        }
+        async function refreshOwnerState() {
+            try {
+                let res = await fetch('/api/v1/auth/check', { credentials: 'same-origin' });
+                if (res.status === 404) res = await fetch('/api/auth/check', { credentials: 'same-origin' });  // node-era parity fallback
+                OWNER_AUTHED = res.ok;
+            } catch (e) { OWNER_AUTHED = false; }
+            renderOwnerAuth();
+        }
+        window.addEventListener('DOMContentLoaded', () => {
+            if (localStorage.getItem('pixel_panel_docked') === '1') {
+                document.body.classList.add('panel-docked');
+                document.documentElement.style.overflowX = 'hidden';
+            }
+            refreshOwnerState();
+        });
+    </script>
 </head>
 <body>
-  <h1>G36-C1: toolchain live</h1>
-  <script type="module" src="/src/main.ts"></script>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="640" height="800"></canvas>
+        <div id="ui">
+            <div><span data-i18n="time">Time:</span> <span id="timer">0</span>s</div>
+            <div id="runtimeChips" style="display:flex;flex-direction:column;gap:2px;margin-top:4px;font-size:11px;"></div>
+            <div id="officeStatusChips" style="display:flex;flex-direction:column;gap:2px;margin-top:4px;font-size:11px;"></div>
+            <div id="langToggle" style="margin-top:6px;font-size:11px;color:#9ca3af;cursor:pointer;pointer-events:auto;" onclick="setLang(LANG==='en'?'es':'en')" title="Language / Idioma">🌐 <span id="langLabel">EN</span></div>
+            <div id="ownerLoginBtn" style="margin-top:2px;font-size:11px;color:#9ca3af;cursor:pointer;pointer-events:auto;" onclick="ownerLogin()" title="Owner login (AI Director + briefings)">🔒 <span id="ownerAuthLabel">Owner login</span></div>
+            <div id="hudVersion" style="margin-top:2px;font-size:10px;color:#6b7280;"></div>
+            <div id="hudCollapse" style="margin-top:4px;font-size:11px;color:#9ca3af;cursor:pointer;pointer-events:auto;" onclick="toggleHud()" title="Hide / show the HUD overlay">◱ HUD</div>
+        </div>
+    </div>
+
+    <!-- Interactive Control Panel -->
+    <div id="controlPanel" class="bg-gray-800 rounded-lg shadow-xl w-96 flex flex-col h-[800px] border border-gray-700">
+
+        <!-- Tabs: icon-only (labels stay sr-only for a11y + i18n) so five tabs never crowd the 384px panel -->
+        <div class="flex border-b border-gray-700 bg-gray-900 rounded-t-lg">
+            <button id="tabChat" title="AI Director" data-i18n-title="aiDirector" aria-label="AI Director" class="flex-1 py-2.5 text-blue-400 border-b-2 border-blue-400 flex items-center justify-center hover:text-blue-300 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                <span class="sr-only" data-i18n="aiDirector">AI Director</span>
+            </button>
+            <button id="tabLog" title="Log" data-i18n-title="log" aria-label="Log" class="flex-1 py-2.5 text-gray-400 hover:text-gray-200 flex items-center justify-center transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                <span class="sr-only" data-i18n="log">Log</span>
+            </button>
+            <a href="dashboard.html" target="_blank" id="tabDashboard" title="Dashboard" data-i18n-title="dashboard" aria-label="Dashboard" class="flex-1 py-2.5 text-gray-400 hover:text-gray-200 flex items-center justify-center transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+                <span class="sr-only" data-i18n="dashboard">Dashboard</span>
+            </a>
+            <button id="tabEmail" title="Email" data-i18n-title="email" aria-label="Email" class="flex-1 py-2.5 text-gray-400 hover:text-gray-200 flex items-center justify-center relative transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                <span id="emailBadge" class="hidden absolute top-1 right-3 bg-red-500 text-white text-[10px] rounded-full px-1.5 py-0.5">0</span>
+                <span class="sr-only" data-i18n="email">Email</span>
+            </button>
+            <button id="tabContacts" title="Contacts" data-i18n-title="contacts" aria-label="Contacts" class="flex-1 py-2.5 text-gray-400 hover:text-gray-200 flex items-center justify-center transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                <span class="sr-only" data-i18n="contacts">Contacts</span>
+            </button>
+            <button id="panelDock" title="Dock / show panel" data-i18n-title="panelDock" aria-label="Dock panel" onclick="togglePanelDock()" class="px-3 text-gray-400 hover:text-gray-200 flex items-center justify-center transition-colors">
+                <svg id="panelDockChev" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transition: transform .25s ease-out;"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                <span class="sr-only" data-i18n="panelDock">Dock panel</span>
+            </button>
+        </div>
+
+        <!-- Secondary Chat View -->
+        <div id="viewChat" class="flex flex-col flex-1 overflow-hidden">
+            <!-- Briefing Button -->
+            <div class="px-4 pt-3 pb-2 bg-gray-900 border-b border-gray-700">
+                <button id="briefingBtn" onclick="getNocturnalBriefing()" class="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white text-sm font-bold py-2 px-4 rounded-lg transition-all flex items-center justify-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10 10 10 0 0 0-10-10z"></path><polyline points="12 6 12 12 16 14"></polyline></svg>
+                    <span data-i18n="briefing">Nocturnal Briefing</span>
+                </button>
+            </div>
+            <div class="flex-1 p-4 overflow-y-auto" id="chatHistory">
+                <div class="mb-4 text-xs text-gray-500 text-center border-b border-gray-700 pb-2">
+                    <span data-i18n="sessionStarted">Session started. Ask characters to perform tasks.</span>
+                </div>
+                
+                <div class="space-y-4" id="chatMessages">
+                    <div class="flex flex-col bg-gray-700/50 p-3 rounded-lg border border-gray-600/50 w-4/5">
+                        <span class="text-[10px] text-purple-400 font-bold uppercase tracking-wider mb-1"><span data-i18n="systemGuide">System Guide</span></span>
+                        <span class="text-sm text-gray-200" data-i18n="exampleCommand">Example: "Tell Charon to go to the Archives" or "Wardog, I want you to sit down and work"</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Options / Rooms -->
+            <div class="p-3 bg-gray-900 border-t border-gray-700">
+                <div class="mb-2">
+                    <label for="chiefHarness" class="text-[10px] uppercase tracking-wider text-gray-400 mr-2" title="Chief of Staff: the connected harness that evaluates and reports on tasks">Chief of Staff</label>
+                    <select id="chiefHarness" class="bg-gray-900 text-gray-200 text-xs border border-gray-600 rounded px-2 py-1 focus:outline-none focus:border-blue-500">
+                        <option value="">Director (movement only)</option>
+                        <option value="hermes">Hermes</option>
+                        <option value="openclaw">OpenClaw</option>
+                    </select>
+                </div>
+                <div class="flex flex-wrap gap-2 mb-2" id="quickRooms">
+                    <!-- Filled with rooms from dashboard -->
+                </div>
+                
+                <div class="flex flex-wrap gap-1" id="quickChars">
+                    <!-- Filled dynamically -->
+                </div>
+            </div>
+
+            <!-- Command Input -->
+            <div class="p-4 bg-gray-800 border-t border-gray-700 rounded-b-lg">
+                <form id="aiPromptForm" class="flex gap-2">
+                    <input type="text" id="aiPromptInput" placeholder="Type your command..." data-i18n-ph="inputPh" class="flex-1 bg-gray-900 text-white placeholder-gray-500 border border-gray-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500" autocomplete="off">
+                    <button type="button" id="micBtn" class="bg-gray-700 hover:bg-gray-600 text-gray-300 p-2 rounded-lg transition-colors flex items-center justify-center relative group" title="Voice dictation" data-i18n-title="voiceTitle">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" x2="12" y1="19" y2="22"></line></svg>
+                    </button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-500 text-white p-2 rounded-lg transition-colors flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Log View -->
+        <div id="viewLog" class="hidden" style="flex-direction: column; flex: 1; overflow: hidden;">
+            <div style="flex: 1; padding: 16px; overflow-y: auto; background: #111827; max-height: 700px;" id="logContainer">
+                <div style="margin-bottom: 16px; font-size: 12px; color: #6b7280; text-align: center; border-bottom: 1px solid #374151; padding-bottom: 8px;">
+                    Activity Log
+                </div>
+                <div id="logEntries" style="font-family: monospace; font-size: 12px; display: flex; flex-direction: column; gap: 8px;">
+                    <!-- Filled dynamically -->
+                </div>
+            </div>
+            <div style="padding: 12px; background: #1f2937; border-top: 1px solid #374151;">
+                <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+                    <button onclick="refreshLog()" style="flex: 1; background: #2563eb; color: white; padding: 8px; border-radius: 4px; font-size: 12px; border: none; cursor: pointer;">🔄 Refresh</button>
+                    <button onclick="clearLog()" style="flex: 1; background: #dc2626; color: white; padding: 8px; border-radius: 4px; font-size: 12px; border: none; cursor: pointer;">🗑️ Clear</button>
+                </div>
+                <div id="logFilterBar" style="font-size: 10px; color: #6b7280; display: flex; gap: 8px; flex-wrap: wrap;"></div>
+            </div>
+        </div>
+
+        <!-- Email View -->
+        <div id="viewEmail" class="hidden" style="flex-direction: column; flex: 1; overflow: hidden;">
+            <!-- Account Selector -->
+            <div id="emailAccountBar" style="background: #1f2937; border-bottom: 1px solid #374151; padding: 0; flex-shrink: 0;">
+                <!-- Category tabs -->
+                <div style="display: flex; overflow-x: auto; padding: 6px 8px; gap: 4px; border-bottom: 1px solid #374151;">
+                    <button class="email-cat-btn active" data-cat="all" style="white-space: nowrap; font-size: 10px; padding: 4px 10px; border-radius: 4px; border: none; cursor: pointer; background: #2563eb; color: white;">All</button>
+                    <button class="email-cat-btn" data-cat="operations" style="white-space: nowrap; font-size: 10px; padding: 4px 10px; border-radius: 4px; border: none; cursor: pointer; background: #374151; color: #d1d5db;">🏢 Ops</button>
+                    <button class="email-cat-btn" data-cat="support" style="white-space: nowrap; font-size: 10px; padding: 4px 10px; border-radius: 4px; border: none; cursor: pointer; background: #374151; color: #d1d5db;">🎫 Support</button>
+                    <button class="email-cat-btn" data-cat="notifications" style="white-space: nowrap; font-size: 10px; padding: 4px 10px; border-radius: 4px; border: none; cursor: pointer; background: #374151; color: #d1d5db;">🔔 Notif</button>
+                    <button class="email-cat-btn" data-cat="services" style="white-space: nowrap; font-size: 10px; padding: 4px 10px; border-radius: 4px; border: none; cursor: pointer; background: #374151; color: #d1d5db;">⚙️ Services</button>
+                    <button class="email-cat-btn" data-cat="filtering" style="white-space: nowrap; font-size: 10px; padding: 4px 10px; border-radius: 4px; border: none; cursor: pointer; background: #374151; color: #d1d5db;">🛡️ NP</button>
+                </div>
+                <!-- Account chips -->
+                <div id="emailAccountChips" style="display: flex; overflow-x: auto; padding: 6px 8px; gap: 6px;">
+                    <span style="color: #6b7280; font-size: 11px; padding: 4px 8px;" data-i18n="loadingAccounts">Loading accounts...</span>
+                </div>
+            </div>
+            <!-- Email List -->
+            <div id="emailList" style="flex: 1; overflow-y: auto; background: #111827;">
+                <div style="padding: 16px; font-size: 12px; color: #6b7280; text-align: center; border-bottom: 1px solid #374151;">
+                    Select an account to view inbox
+                </div>
+                <div style="font-family: monospace; font-size: 12px;">
+                    <!-- Filled dynamically -->
+                </div>
+            </div>
+            <!-- Email Detail -->
+            <div id="emailDetail" class="hidden" style="flex: 1; overflow-y: auto; background: #111827;">
+                <!-- Filled dynamically -->
+            </div>
+            <!-- Back button + refresh -->
+            <div style="padding: 8px 12px; background: #1f2937; border-top: 1px solid #374151; display: flex; gap: 8px;">
+                <button id="emailBackBtn" class="hidden" onclick="closeEmail()" data-i18n="emailBack" style="flex: 1; background: #374151; color: #d1d5db; padding: 6px; border-radius: 4px; font-size: 11px; border: none; cursor: pointer;">← Back</button>
+                <button onclick="refreshEmail()" style="flex: 1; background: #2563eb; color: white; padding: 6px; border-radius: 4px; font-size: 11px; border: none; cursor: pointer;">🔄 Refresh</button>
+            </div>
+        </div>
+
+        <!-- Contacts View -->
+        <div id="viewContacts" class="hidden" style="flex-direction: column; flex: 1; overflow: hidden;">
+            <!-- Search bar -->
+            <div style="padding: 8px 12px; background: #1f2937; border-bottom: 1px solid #374151;">
+                <input id="contactSearch" type="text" placeholder="Search contacts by name, email, or org..." data-i18n-ph="contactPh" style="width: 100%; background: #111827; border: 1px solid #374151; border-radius: 4px; padding: 6px 10px; color: #d1d5db; font-size: 12px; outline: none;" />
+            </div>
+            <!-- Sync status bar -->
+            <div id="syncStatusBar" style="padding: 6px 12px; background: #0f172a; border-bottom: 1px solid #374151; font-size: 10px; color: #6b7280; display: flex; gap: 12px; align-items: center;">
+                <span id="syncStatusText" data-i18n="syncStatus">Loading sync status...</span>
+            </div>
+            <!-- Contact list -->
+            <div id="contactList" style="flex: 1; overflow-y: auto; background: #111827;">
+                <div style="padding: 16px; font-size: 12px; color: #6b7280; text-align: center;">Type to search contacts...</div>
+            </div>
+            <!-- Contact detail -->
+            <div id="contactDetail" class="hidden" style="flex: 1; overflow-y: auto; background: #111827;">
+                <!-- Filled dynamically -->
+            </div>
+            <!-- Back button -->
+            <div style="padding: 8px 12px; background: #1f2937; border-top: 1px solid #374151; display: flex; gap: 8px;">
+                <button id="contactBackBtn" class="hidden" onclick="closeContact()" data-i18n="contactBack" style="flex: 1; background: #374151; color: #d1d5db; padding: 6px; border-radius: 4px; font-size: 11px; border: none; cursor: pointer;">← Back to List</button>
+            </div>
+        </div>
+    </div>
+
+    <button id="panelUndock" title="Dock / show panel" data-i18n-title="panelDock" aria-label="Dock panel" onclick="togglePanelDock()">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        <span class="sr-only" data-i18n="panelDock">Dock panel</span>
+    </button>
+
+    <script type="module" src="/src/hud/main.ts"></script>
 </body>
 </html>

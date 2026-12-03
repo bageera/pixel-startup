@@ -45,6 +45,48 @@ vite dev page against the served page to keep them honest.
 
 ## Shipped
 
+### C4 — HUD module split (2026-12-03)
+
+- `frontend/index.html`: markup byte-identical, one module tag;
+  `frontend/src/hud/main.ts` — BOTH inline scripts merged in order (i18n +
+  game glue, ~2.4k lines), 69 `getElementById` sites through the narrow `$()`
+  helper, window bridge for the 10 markup `onclick` handlers (C3 pattern).
+  `assets/office-loop.js` + `office-render.js` stay classic scripts loaded
+  before the module — the tests require them directly; office-loop pins carry.
+- **Cross-script scope, fixed honestly:** office-render.js resolves
+  `spriteManager`/`characters`/`startTime`/`canvas`/`ctx` lexically at call
+  time (its docstring) — in classic pages those were shared global-lexical
+  bindings; modules don't share scope, so `characters` writes moved to
+  `window.characters` (ESM strict mode throws on bare global writes — that
+  killed the first boots), `spriteManager`/`ctx`/`startTime` mirror onto
+  window right after init, and `canvas` is passed as `opts.canvas` in the
+  `OfficeRenderer.start` call. The blank-canvas root cause was caught by an
+  early console trap: `ReferenceError: canvas is not defined @ office-render
+  .js:63` (`createEnvLayer(opts.canvas || canvas)`), which aborted the module
+  eval and cascaded (no policy handle, no rooms, TDZ on `logFilters` from the
+  later config continuation).
+- Same-family fixes: the `interface Window` augmentation lives at top level
+  (the file is a script, `declare global` is invalid there) and covers the
+  window-read names; the voice-detection line `const SpeechRecognition =
+  SpeechRecognition || …` is a TDZ throw in modules — the faithful rewrite
+  reads `(window).SpeechRecognition` first (the same object the classic
+  page resolved); strict-mode `roomsInfo` bare writes rewritten as
+  `window.roomsInfo =`.
+- tsconfig for phase 1: `noImplicitAny: false` (C5 re-tightens per view
+  carve; `strictNullChecks` stays on as the bug-catcher) +
+  `useUnknownInCatchVariables: false` carried from C3.
+- Verified (vite dev :5173 → uvicorn :19000): boot → presence/office status
+  strip (gateway, mattermost connected, worker bindings "registered"),
+  chat panels, briefing button; canvas loop PAINTS through the module
+  (`__pixelDraws` increments, `update()` calls clean, zero uncaught errors);
+  pixel-state comparison against the served classic page at `/` (which
+  paints — its office/status/channels all render, so the office HUD is a
+  parity check, not just a dashboard). Local bare-uvicorn boot has no
+  `DASHBOARD_PASSWORD` binding (any password logs in locally) — production
+  keeps the gate via `.env` injection, pinned by test_auth.
+- Gates: `tsc --noEmit` clean; `npm run build` green (HUD JS 51.1 kB); npm
+  test 65 passed 0 failed; pytest 393 collected (junit), exit 0.
+
 ### C3 — dashboard module split (2026-12-03)
 
 - `frontend/dashboard.html`: markup/CSS byte-identical, one module tag;
@@ -107,8 +149,9 @@ vite dev page against the served page to keep them honest.
 
 ## Pending
 
-- C4 (HUD split), C5 (cutover + node retirement; C5 coordinates with the
-  5-shape node port). Resume record: last green commit is C3.
-- C4+ debt note: the window bridge stays until per-view wiring converts the
-  inline attributes to addEventListener; the deep module carve (graph/scene/
-  tabs seams) happens inside frontend/src without re-touching the served html.
+- C5 (cutover + node retirement; C5 coordinates with the 5-shape node port).
+  Resume record: last green commit is C4.
+- C5 debt notes: the C3/C4 window bridges stay until per-view wiring converts
+  the inline attributes to addEventListener; `noImplicitAny` re-tightens per
+  view during the carve; root HTMLs and `frontend/` twins must be diffed byte
+  for byte before the dist cutover.

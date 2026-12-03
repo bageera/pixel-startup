@@ -183,7 +183,7 @@ async function loadScene(force?: boolean) {
         const m = await r.json();
         const stateColor: Record<string, string> = { 'seed': '#8d6e63', 'growing': '#7cb342', 'stable': '#f59e0b', 'thriving': '#66bb6a', 'needs-attention': '#ffb300', 'withering': '#bf360c', 'blocked': '#9575cd', 'waiting-external': '#26c6da', 'dormant': '#78909c', 'recovering': '#ffe0b2', 'completed': '#2e7d32', 'archived': '#616161', 'unknown': '#9e9e9e' };
         const esc2 = (s: unknown): string => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]);
-        const chips = [];
+        const chips: any[] = [];
         for (const c of (m.components || []) as { ref: string; type: string; x: number; y: number; health?: string; attention?: string; outcomes?: number; label: string }[]) {
             // G31-G contract: components without ref are aggregates; unknown
             // types are skipped client-side (schema registry rules)
@@ -226,7 +226,7 @@ async function openSceneNode(ref: string) {
         await loadGraph(); // cached; 304 short-circuits
         const label = (t: string) => G30_STATE_LABEL[t] || t;
         const stack = [{ id: ref, depth: 0 }];
-        const lines = [];
+        const lines: string[] = [];
         const edgesSeen = new Set();
         while (stack.length) {
             const next = stack.shift();
@@ -870,7 +870,7 @@ async function saveToServer() {
 }
 
 function generateDefaultChars() {
-    const arr = [];
+    const arr: CharRow[] = [];
     for(let i=0; i<NUM_CHARS; i++) arr.push({id:i, name:'Character '+(i+1), x:null, y:null, role:'', room:'', personality:'Worker', visible:true});
     return arr;
 }

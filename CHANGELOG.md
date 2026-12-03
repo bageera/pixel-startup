@@ -3,6 +3,16 @@
 All notable changes to **Pixel Startup** (formerly "Pixel Office"; the visual environment keeps that name) are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **G36 phase 1 — UI moves to `frontend/` (vite + typescript):** the dashboard and the office HUD ship as typed ES modules (`frontend/src/dashboard/main.ts`, `frontend/src/hud/main.ts`) with a dev proxy to the python backend (`npm run dev`); `npm run gen-api` derives the OpenAPI surface offline (`tools/gen-api-types.py` → `frontend/src/api/schema.d.ts`, 77 typed paths; public docs stay disabled) and `npm run build` bundles both pages (`frontend/dist`, served at the C5 cutover — the tracked root HTMLs keep serving until then). Inline-handler interaction surfaces keep working through explicit window bridges (10 names per page). Canvas parity: the HUD's renderer/loop modules (`assets/office-loop.js`, `assets/office-render.js`) are untouched classic scripts; the port passes `canvas` explicitly and mirrors the renderer's lexical page-globals (`ctx`/`spriteManager`/`startTime`) onto window. Tracked ledger with per-step detail: `docs/g36-frontend.md`.
+
+### Fixed
+- **Dashboard graph actions never sent their bodies:** "Plant seed" and "connect related" passed the payload in the wrong `fetchApi` argument, so `POST /api/v1/graph/nodes|edges` went out empty and silently no-oped (v1 path now repeated as the legacy arg so the body rides `payloadBody`). **The Living graph detail panel threw `ReferenceError: esc` on every node click** (it referenced the renderGraph-local `esc`; a module-level esc serves all render paths). Both fixed in the module AND the still-served root dashboard.html.
+
+---
+
 ## [1.6.0] - 2026-11-23 (HEAD = c3d42cf)
 
 ### Added
