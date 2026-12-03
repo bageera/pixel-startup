@@ -7,13 +7,13 @@ ENVFILE := $(wildcard .env)
 VERSION := $(shell node -p "require('./package.json').version")
 
 .DEFAULT_GOAL := help
-.PHONY: help install test build push-image pull start stop restart run logs clean tag contracts python-setup python-test
+.PHONY: help test build push-image pull start stop restart run tag contracts pixelnet python-setup python-test
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-10s %s\n", $$1, $$2}'
 
-install: ## Install npm dependencies
-	npm install
+pixelnet: ## Ensure the shared sidecar docker network exists (prereq of start/minio/mail)
+	docker network inspect pixelnet >/dev/null 2>&1 || docker network create pixelnet
 
 test: ## Run integration/presence self-checks
 	npm test
@@ -33,7 +33,7 @@ ifeq ($(ENVFILE),)
 	@echo "no .env found: DASHBOARD_PASSWORD/PIXEL_SESSION_SECRET/PIXEL_API_TOKEN must come from the environment"
 endif
 	@grep -q "^DASHBOARD_PASSWORD=" .env 2>/dev/null || echo "note: without DASHBOARD_PASSWORD the backend refuses to boot"
-	docker network inspect pixelnet >/dev/null 2>&1 || docker network create pixelnet
+	@$(MAKE) --no-print-directory pixelnet
 	@$(MAKE) minio >/dev/null 2>&1 || echo "minio sidecar not started (run `make minio` to see why)"
 	docker build -q -f Dockerfile.python -t $(IMAGE):latest .
 	-docker stop $(IMAGE)
@@ -63,7 +63,7 @@ restart: ## stop + start (rebuilds from current source, cached)
 	$(MAKE) start
 
 minio: ## Local-dev object storage (access-log bucket); creds from .env MINIO_*
-	docker network inspect pixelnet >/dev/null 2>&1 || docker network create pixelnet
+	@$(MAKE) --no-print-directory pixelnet
 	docker rm -f pixel-minio 2>/dev/null || true
 	docker run -d --name pixel-minio --network pixelnet \
 	  -p 9000:9000 -p 9001:9001 \
@@ -75,9 +75,6 @@ minio: ## Local-dev object storage (access-log bucket); creds from .env MINIO_*
 	docker run --rm --network pixelnet --env-file .env --entrypoint sh bitnamilegacy/minio-client:latest \
 	  -ec 'until mc alias set local http://pixel-minio:9000 "$$MINIO_ACCESS_KEY" "$$MINIO_SECRET_KEY" >/dev/null 2>&1; do sleep 2; done; mc mb "local/$$MINIO_BUCKET" >/dev/null 2>&1 || true; mc ls "local/$$MINIO_BUCKET" >/dev/null && echo bucket ready'
 
-logs: ## Tail stack logs
-	docker logs -f $(IMAGE)
-
 run: ## Back-compat alias for start
 	$(MAKE) start
 
@@ -86,7 +83,7 @@ tag: ## Tag the current commit as annotated v$(VERSION) (SemVer, from package.js
 	git push origin v$(VERSION)
 
 mail: ## Demo IMAP+SMTP mailbox on pixelnet (GreenMail; office accounts, changeme2026)
-	docker network inspect pixelnet >/dev/null 2>&1 || docker network create pixelnet
+	@$(MAKE) --no-print-directory pixelnet
 	docker rm -f pixel-mail 2>/dev/null || true
 	docker run -d --name pixel-mail --network pixelnet \
 	  -e JAVA_OPTS='-Dgreenmail.users=owner@pixelstartup.local:changeme2026,investments@pixelstartup.local:changeme2026,operations@pixelstartup.local:changeme2026,accounts@pixelstartup.local:changeme2026,contact@pixelstartup.local:changeme2026,helpdesk@pixelstartup.local:changeme2026,notify@pixelstartup.local:changeme2026,notification@pixelstartup.local:changeme2026,openproject@pixelstartup.local:changeme2026,filtering@pixelstartup.local:changeme2026' \
@@ -110,7 +107,3 @@ python-test: ## Python backend gate: pytest, ruff lint + format, pyright, pip-au
 	uv run ruff format --check src tests
 	uv run pyright src tests
 	uv run pip-audit
-
-clean: ## Stop the container and remove the image
-	-docker stop $(IMAGE)
-	-docker rmi $(IMAGE):latest

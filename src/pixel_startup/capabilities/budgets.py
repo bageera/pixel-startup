@@ -57,26 +57,12 @@ def budget_view(db: Database, scope: str, today: str | None = None) -> dict[str,
             "due_date": sig.get("due_date"),
             "verified": sig.get("status") == "confirmed",
         }
-        if sig.get("verified"):
-            pass  # verified flag computed below; keep entry simple
-        if kind in ("invoice", "invoice_received"):
+        # closed kind set (detect_kind): invoice_received routes to invoices;
+        # every other recorded kind lands in vendor commitments
+        if kind == "invoice_received":
             sections["invoices_outstanding"].append(entry)
-        elif kind == "receivable":
-            sections["expected_receivables"].append(entry)
-        elif kind in ("renewal", "subscription"):
-            due = sig.get("due_date")
-            if due and due >= day:
-                sections["upcoming_renewals"].append(entry)
-            else:
-                sections["operating_expenses"].append(entry)
-        elif kind in ("utility", "housing", "insurance", "transportation"):
-            sections["operating_expenses"].append(entry)  # household-shaped
-        elif kind in ("infrastructure",):
-            sections["infrastructure_costs"].append(entry)
         else:
             sections["vendor_commitments"].append(entry)
-        if kind == "revenue" and sig.get("status") == "confirmed":
-            sections["verified_revenue"].append(entry)
     sections["coverage"]["basis_counts"] = basis_counts
     # honest gaps: what an office ledger would expect that has no records yet
     if not signals:

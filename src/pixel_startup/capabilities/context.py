@@ -11,48 +11,19 @@ is NONE here — assembly is deterministic, so any downstream model work is
 honestly billed to G35-M, not hidden in this package.
 """
 
-import hashlib
 import json
 import time
+from functools import partial
 from typing import Any
 
-from pixel_startup.persistence.db import Database
-
-# G3: deterministic source resolution order
-SOURCE_ORDER = (
-    "org_facts",  # ownership/classification/records (no network)
-    "taskstore_evidence",  # prior task results, audits, collection metadata
-    "service_records",  # finance signals + existing extraction (already local)
-    "documents",  # existing extracted documents (none stored yet)
-    "historical_knowledge",  # authorized harness/ChromaDB knowledge (unauthorized unless approved)
-    "targeted_retrieval",  # explicit permitted-source retrieval via read routes
-)
-
-REQUEST_FIELDS = (
-    "task_id",
-    "scope",
-    "requester",
-    "owner",
-    "objective",
-    "required_information",
-    "permitted_sources",
-    "permitted_operations",
-    "authorization_refs",
-    "time_range",
-    "freshness",
-    "max_records",
-    "max_context_size",
-    "resource_limits",
-    "evidence_expectations",
-)
+from pixel_startup.persistence.db import Database, short_hash
 
 
 def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
-def _sha(payload: str) -> str:
-    return "ctx." + hashlib.sha256(payload.encode()).hexdigest()[:12]
+_sha = partial(short_hash, prefix="ctx.")
 
 
 def make_context_request(
@@ -273,17 +244,6 @@ def _source_revision(db: Database, source: dict[str, Any]) -> str | None:
     base = rec["dimensions"]["facts_hash"]
     label = source.get("label")
     return f"{base}:{label}" if label else base
-
-
-def _rec_revision(db: Database, resource: str, label: str | None = None) -> str | None:
-    from pixel_startup.capabilities.negotiation import ProviderLifecycleStore
-
-    rec = ProviderLifecycleStore(db).get(resource)
-    if rec is None:
-        return None
-    if label:
-        return f"{rec['dimensions']['facts_hash']}:{label}"
-    return rec["dimensions"]["facts_hash"]
 
 
 def _prior_sources(db: Database, request: dict[str, Any]) -> dict[str, dict[str, Any]]:

@@ -9,6 +9,7 @@ Concurrency: WAL journal + BEGIN IMMEDIATE for multi-statement writes +
 transaction-guarded CAS updates. All files live under PIXEL_DATA_DIR.
 """
 
+import hashlib
 import os
 import sqlite3
 import time
@@ -330,6 +331,11 @@ TASK_TRANSITIONS: dict[str, set[str]] = {
 
 def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+
+
+def short_hash(payload: str, prefix: str = "") -> str:
+    """Stable 12-hex content id: '<prefix><sha256[:12]>' (deterministic record ids)."""
+    return prefix + hashlib.sha256(payload.encode()).hexdigest()[:12]
 
 
 class StorageError(Exception):

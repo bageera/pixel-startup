@@ -484,8 +484,7 @@ def discover_resources(
     from pixel_startup.capabilities.negotiation import (
         ProviderLifecycleStore,
         derive_lifecycle,
-        hermes_manifest,
-        openclaw_manifest,
+        probe_manifests,
     )
 
     tasks = TaskStore(db)
@@ -515,17 +514,9 @@ def discover_resources(
             ),
             "task_id": task_id,
         }
-    manifests: dict[str, dict[str, Any]] = {}
-    probe_errors: dict[str, str] = {}
-    builders = {"openclaw": openclaw_manifest, "hermes": hermes_manifest}
-    for name, adapter in sorted((adapters or {}).items()):
-        builder = builders.get(name)
-        if builder is None:
-            continue
-        try:
-            manifests[name] = builder(adapter)
-        except Exception as exc:  # noqa: BLE001 - probe failure is an honest fact
-            probe_errors[name] = type(exc).__name__
+    probed, probe_errors = probe_manifests(adapters)
+    # this path reports probe failures separately; keep manifests to live evidence
+    manifests = {name: m for name, m in probed.items() if "probe_error" not in m}
     store = ProviderLifecycleStore(db)
     dimension_keys = (
         "presence",
@@ -813,6 +804,16 @@ def observe_execution(
 # request; reconcile via observe_execution() first.
 
 
+def _maybe_json(raw: Any) -> Any:
+    """Best-effort decode of a JSON payload column; undecodable/empty stays None."""
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
 def queue_view(db: Database) -> list[dict]:
     """C7: one CHO-readable queue row per non-terminal task (+ failed/cancelled
     last 10). Deterministic SQL + dict lookups; zero inference."""
@@ -868,32 +869,6 @@ def queue_view(db: Database) -> list[dict]:
         )
         # D9/E8: discover rows carry their recorded inventory; gap rows carry
         # the configuration dependency - both payload-derived, zero inference
-        discovered = None
-        if r["discovery_resources"]:
-            try:
-                discovered = json.loads(r["discovery_resources"])
-            except (json.JSONDecodeError, ValueError):
-                discovered = None
-        out[-1]["discovery_resources"] = discovered
-        gap = None
-        if r["gap"]:
-            try:
-                gap = json.loads(r["gap"])
-            except (json.JSONDecodeError, ValueError):
-                gap = None
-        out[-1]["gap"] = gap
-        decision = None
-        if r["decision"]:
-            try:
-                decision = json.loads(r["decision"])
-            except (json.JSONDecodeError, ValueError):
-                decision = None
-        out[-1]["decision"] = decision
-        ctx = None
-        if r["context_sources"]:
-            try:
-                ctx = json.loads(r["context_sources"])
-            except (json.JSONDecodeError, ValueError):
-                ctx = None
-        out[-1]["context_sources"] = ctx
+        for key in ("discovery_resources", "gap", "decision", "context_sources"):
+            out[-1][key] = _maybe_json(r[key])
     return out

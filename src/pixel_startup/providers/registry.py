@@ -17,30 +17,6 @@ from enum import Enum
 
 from pixel_startup.log import logger  # noqa: F401  (kept for future provider events)
 
-CATEGORY_VALUES = (
-    "agent_harness",
-    "agent_discovery",
-    "task_execution",
-    "memory_retrieval",
-    "object_storage",
-    "comms_internal",
-    "comms_external",
-    "credential_execution",
-    "monitoring",
-    "automation",
-    "activity_reporting",
-    "operational_persistence",
-)
-STATE_VALUES = (
-    "discovered",
-    "registered",
-    "candidate",
-    "qualified",
-    "active",
-    "deprecated",
-    "disabled",
-)
-
 
 class ProviderCategory(str, Enum):
     AGENT_HARNESS = "agent_harness"

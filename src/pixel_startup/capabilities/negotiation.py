@@ -474,6 +474,33 @@ def hermes_manifest(adapter: Any) -> dict[str, Any]:
     return manifest
 
 
+def probe_manifests(
+    adapters: Any | None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    """Probe each harness's manifest builder (live evidence, zero inference).
+    A failed probe is an honest fact: the exception NAME goes to errors and an
+    availability stub (probe_error marker) stays in the map; callers that want
+    live evidence only filter entries carrying "probe_error". Builders resolve
+    at call time so tests can monkeypatch the manifest functions."""
+    builders = {"openclaw": openclaw_manifest, "hermes": hermes_manifest}
+    manifests: dict[str, dict[str, Any]] = {}
+    errors: dict[str, str] = {}
+    for name, adapter in (adapters or {}).items():
+        builder = builders.get(name)
+        if builder is None:
+            continue
+        try:
+            manifests[name] = builder(adapter)
+        except Exception as exc:  # noqa: BLE001 - probe failure is an honest fact
+            errors[name] = type(exc).__name__
+            manifests[name] = {
+                "harness": name,
+                "current_availability": False,
+                "probe_error": type(exc).__name__,
+            }
+    return manifests, errors
+
+
 def requirement_manifest(body: dict[str, Any]) -> dict[str, Any]:
     """Office -> harness: the organizational requirement (validated shape)."""
     if not isinstance(body, dict):
@@ -659,20 +686,7 @@ def route_projection(
     provider = requirement["provider"]
     scope = requirement["scope"]
     owner = _OWNERS.get(capability)
-    manifests: dict[str, dict[str, Any]] = {}
-    builders = {"openclaw": openclaw_manifest, "hermes": hermes_manifest}
-    for name, adapter in sorted((harness_adapters or {}).items()):
-        builder = builders.get(name)
-        if builder is None:
-            continue
-        try:
-            manifests[name] = builder(adapter)
-        except Exception as exc:  # noqa: BLE001 - probe failure stays honest
-            manifests[name] = {
-                "harness": name,
-                "current_availability": False,
-                "probe_error": type(exc).__name__,
-            }
+    manifests, _probe_errors = probe_manifests(harness_adapters or {})
     # fallback CANDIDATES: other reachable harness manifests advertising the
     # operation. Sorted, deterministic, informational - no owner is invented.
     candidates: list[str] = []

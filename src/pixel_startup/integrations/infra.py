@@ -102,28 +102,50 @@ FreshRSSProvider = _named("freshrss", ("feeds.list", "unread.summaries", "feed.m
 CHAT_TIMEOUT_SECONDS = 30.0
 
 
+def _http_call(
+    method: str,
+    url: str,
+    *,
+    token: str | None = None,
+    body: dict | None = None,
+    timeout: float,
+    follow_redirects: bool = False,
+) -> tuple[int, str]:
+    """Shared live transport: maps httpx errors onto stdlib so the shared
+    normalization catch (ConnectionError/TimeoutError) holds. The cached
+    closures below stay the monkeypatch seams (tests replace the factories,
+    never the httpx module)."""
+    import httpx
+
+    try:
+        resp = httpx.request(
+            method,
+            url,
+            json=body,
+            headers={"Authorization": f"Bearer {token}"} if token else None,
+            timeout=timeout,
+            follow_redirects=follow_redirects,
+        )
+    except httpx.TimeoutException as exc:
+        raise TimeoutError(str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise ConnectionError(str(exc)) from exc
+    return resp.status_code, resp.text
+
+
 def _make_post_client():
-    """Live POST transport factory (synthetic clients replace the `client=` ctor arg;
-    tests monkeypatch THIS, not httpx). Maps httpx errors onto stdlib so the shared
-    normalization catch (ConnectionError/TimeoutError) holds."""
+    """Live POST transport factory (synthetic clients replace the `client=` ctor arg)."""
     global _POST_CLIENT
     if _POST_CLIENT is None:
-        import httpx
 
         def _post(url: str, token: str | None, path: str, body: dict) -> tuple[int, str]:
-            try:
-                resp = httpx.request(
-                    "POST",
-                    f"{url.rstrip('/')}{path}",
-                    json=body,
-                    headers={"Authorization": f"Bearer {token}"} if token else None,
-                    timeout=CHAT_TIMEOUT_SECONDS,
-                )
-            except httpx.TimeoutException as exc:
-                raise TimeoutError(str(exc)) from exc
-            except httpx.HTTPError as exc:
-                raise ConnectionError(str(exc)) from exc
-            return resp.status_code, resp.text
+            return _http_call(
+                "POST",
+                f"{url.rstrip('/')}{path}",
+                token=token,
+                body=body,
+                timeout=CHAT_TIMEOUT_SECONDS,
+            )
 
         _POST_CLIENT = _post
     return _POST_CLIENT
@@ -136,20 +158,14 @@ def _make_get_client():
     """Live GET transport (probe evidence). Tests monkeypatch this factory."""
     global _GET_CLIENT
     if _GET_CLIENT is None:
-        import httpx
 
         def _get(url: str, token: str | None, path: str) -> tuple[int, str]:
-            try:
-                resp = httpx.get(
-                    f"{url.rstrip('/')}{path}",
-                    headers={"Authorization": f"Bearer {token}"} if token else None,
-                    timeout=4.0,
-                )
-                return resp.status_code, resp.text
-            except httpx.TimeoutException as exc:
-                raise TimeoutError(str(exc)) from exc
-            except httpx.HTTPError as exc:
-                raise ConnectionError(str(exc)) from exc
+            return _http_call(
+                "GET",
+                f"{url.rstrip('/')}{path}",
+                token=token,
+                timeout=4.0,
+            )
 
         _GET_CLIENT = _get
     return _GET_CLIENT

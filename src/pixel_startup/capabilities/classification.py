@@ -15,7 +15,10 @@ creates authorization - no approvals are written here.
 
 import hashlib
 import json
+from functools import partial
 from typing import Any
+
+from pixel_startup.persistence.db import short_hash
 
 CLASSIFICATIONS = ("company", "household", "ambiguous", "irrelevant", "restricted")
 
@@ -25,8 +28,7 @@ def policy_version(policy: dict[str, Any]) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()[:10]
 
 
-def _sha(payload: str) -> str:
-    return "cls." + hashlib.sha256(payload.encode()).hexdigest()[:12]
+_sha = partial(short_hash, prefix="cls.")
 
 
 def _row_id(mailbox_resource: str, message_id: str, version: str) -> str:

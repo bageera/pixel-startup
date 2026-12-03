@@ -8,17 +8,15 @@ unlimited); every inference is charged to a durable usage ledger. Live Ollama
 qualification is BLOCKED until an actual local model host is reachable.
 """
 
-import hashlib
 import json
 from typing import Any
 
-from pixel_startup.persistence.db import Database
+from pixel_startup.persistence.db import Database, short_hash
 
 CONTRACT = "m1"
 
 
-def _sha(payload: str) -> str:
-    return hashlib.sha256(payload.encode()).hexdigest()[:12]
+_sha = short_hash
 
 
 def record_qualification(
@@ -40,19 +38,17 @@ def record_qualification(
 
     mins = thresholds.get("min") or {}
     maxs = thresholds.get("max") or {}
-    for name, limit in mins.items():
-        if name not in metrics or metrics[name] < limit:
-            break
-    else:
-        for name, limit in maxs.items():
-            if name not in metrics or metrics[name] > limit:
-                break
-        else:
-            pass
     failed = any(
         (name not in metrics or metrics[name] < limit) for name, limit in mins.items()
     ) or any((name not in metrics or metrics[name] > limit) for name, limit in maxs.items())
     if failed:
+        name = next(
+            (n for n, limit in mins.items() if n not in metrics or metrics[n] < limit),
+            next(
+                (n for n, limit in maxs.items() if n not in metrics or metrics[n] > limit),
+                "thresholds",
+            ),
+        )
         body = {
             "responsibility": responsibility,
             "model": model,

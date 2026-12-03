@@ -17,6 +17,11 @@ from pixel_startup.api.office_compat import office_write_auth, require_auth
 router = APIRouter()
 
 
+def _unregistered() -> JSONResponse:
+    """Honest 503 every email route returns when the reader is not registered."""
+    return JSONResponse({"error": "email reader not registered"}, status_code=503)
+
+
 def _inbox(request: Request):
     return request.app.state.container.providers.get("comms_email_read")
 
@@ -25,7 +30,7 @@ def _inbox(request: Request):
 async def email_accounts(request: Request, _auth: str = Depends(require_auth)) -> Any:
     inbox = _inbox(request)
     if inbox is None:
-        return JSONResponse({"error": "email reader not registered"}, status_code=503)
+        return _unregistered()
     return {"accounts": inbox.accounts()}
 
 
@@ -38,7 +43,7 @@ async def email_check(
 ) -> Any:
     inbox = _inbox(request)
     if inbox is None:
-        return JSONResponse({"error": "email reader not registered"}, status_code=503)
+        return _unregistered()
     limit = max(1, min(int(limit), 50))
     payload = inbox.invoke("email.check", {"account_id": account, "limit": limit})
     if payload.get("result", {}).get("error"):
@@ -55,7 +60,7 @@ async def email_message(
 ) -> Any:
     inbox = _inbox(request)
     if inbox is None:
-        return JSONResponse({"error": "email reader not registered"}, status_code=503)
+        return _unregistered()
     payload = inbox.invoke("email.read", {"account_id": account, "message_id": message_id})
     if payload.get("result", {}).get("error"):
         return JSONResponse(payload, status_code=503)
@@ -112,7 +117,7 @@ def _mime_decode(value: str) -> str:
 async def hud_email_accounts(request: Request, _auth: str = Depends(require_auth)) -> Any:
     inbox = _inbox(request)
     if inbox is None:
-        return JSONResponse({"error": "email reader not registered"}, status_code=503)
+        return _unregistered()
     accounts = [
         {
             "id": a["id"],
@@ -132,7 +137,7 @@ async def hud_email_accounts(request: Request, _auth: str = Depends(require_auth
 async def hud_email_unread_all(request: Request, _auth: str = Depends(require_auth)) -> Any:
     inbox = _inbox(request)
     if inbox is None:
-        return JSONResponse({"error": "email reader not registered"}, status_code=503)
+        return _unregistered()
     # Per-account unread badges are not offered python-side yet: the audited
     # adapter checks headers, it does not do flag-only counts, and polling all
     # accounts every minute is not worth the mail-server traffic. The honest
@@ -149,7 +154,7 @@ async def hud_email_inbox(
 ) -> Any:
     inbox = _inbox(request)
     if inbox is None:
-        return JSONResponse({"error": "email reader not registered"}, status_code=503)
+        return _unregistered()
     limit = max(1, min(int(limit), 50))
     payload = inbox.invoke("email.check", {"account_id": account, "limit": limit})
     result = payload.get("result") or {}
@@ -167,7 +172,7 @@ async def hud_email_message(
 ) -> Any:
     inbox = _inbox(request)
     if inbox is None:
-        return JSONResponse({"error": "email reader not registered"}, status_code=503)
+        return _unregistered()
     payload = inbox.invoke("email.read", {"account_id": account, "message_id": message_id})
     result = payload.get("result") or {}
     if result.get("error"):

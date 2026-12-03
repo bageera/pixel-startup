@@ -13,10 +13,12 @@ from fastapi import APIRouter, Depends, Request
 
 from pixel_startup.api.office_compat import (
     get_collision,
+    get_config,
     get_rooms,
     office_from_app,
     office_write_auth,
     post_collision,
+    post_config,
     post_rooms,
 )
 
@@ -40,19 +42,14 @@ async def auth_check(_auth: str = Depends(office_write_auth)) -> dict:
 
 
 @router.get("/api/v1/config")
-async def get_config(request: Request) -> dict:
-    return office_from_app(request).config_payload()
+async def get_config_v1(request: Request) -> Any:
+    # identical payload shape as the compat route (dashboard drops straight in)
+    return await get_config(request)
 
 
 @router.post("/api/v1/config")
-async def post_config(request: Request, _auth: str = Depends(office_write_auth)) -> dict:
-    office = office_from_app(request)
-    try:
-        body = await request.json()
-    except ValueError:
-        body = {}
-    config = office.save_config(body if isinstance(body, dict) else {})
-    return {"success": True, "config": config}
+async def post_config_v1(request: Request, _auth: str = Depends(office_write_auth)) -> dict:
+    return await post_config(request)
 
 
 @router.get("/api/v1/collision")

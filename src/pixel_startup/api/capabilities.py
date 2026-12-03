@@ -124,18 +124,8 @@ async def federation_harness_manifests(
 ) -> dict:
     """G34-C contract 1: harness-reported capability manifests, probed live."""
     adapters = request.app.state.container.harness_adapters
-    manifests = []
-    for name, adapter in adapters.items():
-        try:
-            if name == "openclaw":
-                manifests.append(negotiation.openclaw_manifest(adapter))
-            elif name == "hermes":
-                manifests.append(negotiation.hermes_manifest(adapter))
-        except Exception as exc:  # noqa: BLE001 - probe failure is an honest fact
-            manifests.append(
-                {"harness": name, "current_availability": False, "probe_error": type(exc).__name__}
-            )
-    return {"manifests": manifests}
+    probed, _probe_errors = negotiation.probe_manifests(adapters)
+    return {"manifests": list(probed.values())}
 
 
 @router.post("/api/v1/federation/negotiate")

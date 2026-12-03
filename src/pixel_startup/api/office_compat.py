@@ -21,7 +21,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from pixel_startup.config import Settings
-from pixel_startup.persistence.store import SettingsStore
 from pixel_startup.security.auth import require_auth
 
 router = APIRouter()
@@ -699,10 +698,3 @@ async def get_presence(request: Request) -> dict:
         "agents": _roster(hermes, openclaw),
         "checkedAt": _now_iso(),
     }
-
-
-def ensure_settings_store(request: Request) -> SettingsStore:  # pragma: no cover
-    """Kept for parity with the environment router's DI seam (unused here)."""
-    return request.app.state.container.providers.setdefault(
-        "settings", SettingsStore(request.app.state.container.providers["db"])
-    )

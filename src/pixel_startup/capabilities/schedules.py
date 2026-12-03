@@ -9,12 +9,11 @@ tick, expired/revoked responsibilities do nothing, and notification rules are
 deterministic. No unbounded loops: every gate is bounded by construction.
 """
 
-import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Any
 
-from pixel_startup.persistence.db import Database
+from pixel_startup.persistence.db import Database, short_hash
 
 REQUIRED_FIELDS = (
     "name",
@@ -36,8 +35,7 @@ REQUIRED_FIELDS = (
 )
 
 
-def _sha(payload: str) -> str:
-    return hashlib.sha256(payload.encode()).hexdigest()[:12]
+_sha = short_hash
 
 
 def _bucket(ms: int, interval_minutes: int) -> int:

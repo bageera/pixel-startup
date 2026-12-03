@@ -13,15 +13,15 @@ automatic model calls.
 
 import hashlib
 import json
+from functools import partial
 from typing import Any, Callable
 
-from pixel_startup.persistence.db import Database
+from pixel_startup.persistence.db import Database, short_hash
 
 CONTRACT_VERSION = "h1"
 
 
-def _sha(payload: str) -> str:
-    return "find." + hashlib.sha256(payload.encode()).hexdigest()[:12]
+_sha = partial(short_hash, prefix="find.")
 
 
 def _source_revision(db: Database, key: str) -> str:

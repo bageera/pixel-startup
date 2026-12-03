@@ -19,29 +19,17 @@ from pixel_startup.persistence.store import TaskStore
 
 router = APIRouter()
 
-# the memo's nine-step bootstrap queue (deterministic, dependency-chained)
+# the memo's nine-step bootstrap queue (deterministic)
 _BOOTSTRAP_STEPS = (
-    ("inventory", "Inventory registered harnesses and their native identities", ()),
-    (
-        "discover",
-        "Discover existing provider resources and credential availability",
-        ("inventory",),
-    ),
-    ("reconcile", "Reconcile existing organizational context (prior findings)", ("discover",)),
-    (
-        "boundaries",
-        "Establish business and personal boundaries (mailbox ownership)",
-        ("reconcile",),
-    ),
-    ("propose", "Propose the organizational configuration (reuse first)", ("boundaries",)),
-    ("permissions", "Resolve missing permissions as targeted CHO decisions", ("boundaries",)),
-    (
-        "baseline",
-        "Gather authorized baseline evidence (financial, operational)",
-        ("propose", "permissions"),
-    ),
-    ("budgets", "Establish initial budgets and focus from the baseline", ("baseline",)),
-    ("gaps", "Identify remaining service gaps (only justified additions)", ("budgets",)),
+    ("inventory", "Inventory registered harnesses and their native identities"),
+    ("discover", "Discover existing provider resources and credential availability"),
+    ("reconcile", "Reconcile existing organizational context (prior findings)"),
+    ("boundaries", "Establish business and personal boundaries (mailbox ownership)"),
+    ("propose", "Propose the organizational configuration (reuse first)"),
+    ("permissions", "Resolve missing permissions as targeted CHO decisions"),
+    ("baseline", "Gather authorized baseline evidence (financial, operational)"),
+    ("budgets", "Establish initial budgets and focus from the baseline"),
+    ("gaps", "Identify remaining service gaps (only justified additions)"),
 )
 
 
@@ -174,7 +162,7 @@ def build_bootstrap(db, requested_by: str = "owner") -> dict:
     tasks = TaskStore(db)
     ids: dict[str, str] = {}
     created: list[dict] = []
-    for step, (key, objective, _depends_unused) in enumerate(_BOOTSTRAP_STEPS, start=1):
+    for step, (key, objective) in enumerate(_BOOTSTRAP_STEPS, start=1):
         task_id = f"{plan_id}-{step:02d}-{key}-{seeds[key]}"
         ids[key] = task_id
         if tasks.get(task_id) is None:

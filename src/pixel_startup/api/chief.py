@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from pixel_startup.api.office_state import office_state
-from pixel_startup.integrations.infra import InfraUnavailable
+from pixel_startup.integrations.infra import InfraUnavailable, _http_call
 from pixel_startup.security.auth import require_auth
 
 router = APIRouter()
@@ -28,16 +28,9 @@ def _make_github_client():
     """Module-level factory so tests monkeypatch THIS (never the httpx module)."""
     global _GITHUB_CLIENT
     if _GITHUB_CLIENT is None:
-        import httpx
 
         def _get(url: str) -> tuple[int, str]:
-            try:
-                resp = httpx.get(url, timeout=15.0, follow_redirects=True)
-            except httpx.TimeoutException as exc:
-                raise TimeoutError(str(exc)) from exc
-            except httpx.HTTPError as exc:
-                raise ConnectionError(str(exc)) from exc
-            return resp.status_code, resp.text
+            return _http_call("GET", url, timeout=15.0, follow_redirects=True)
 
         _GITHUB_CLIENT = _get
     return _GITHUB_CLIENT

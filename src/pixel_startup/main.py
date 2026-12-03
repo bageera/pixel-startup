@@ -595,19 +595,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # (root index.html + dashboard.html; /assets/* static; /favicon.ico 404).
     repo_root = Path(__file__).resolve().parents[2]
 
-    @app.get("/", include_in_schema=False)
-    async def _index() -> FileResponse:
-        index = repo_root / "index.html"
-        if not index.exists():
-            raise HTTPException(status_code=404, detail="not found")
-        return FileResponse(index)
-
-    @app.get("/dashboard.html", include_in_schema=False)
-    async def _dashboard() -> FileResponse:
-        page = repo_root / "dashboard.html"
+    def _page_response(name: str) -> FileResponse:
+        page = repo_root / name
         if not page.exists():
             raise HTTPException(status_code=404, detail="not found")
         return FileResponse(page)
+
+    @app.get("/", include_in_schema=False)
+    async def _index() -> FileResponse:
+        return _page_response("index.html")
+
+    @app.get("/dashboard.html", include_in_schema=False)
+    async def _dashboard() -> FileResponse:
+        return _page_response("dashboard.html")
 
     @app.get("/favicon.ico", include_in_schema=False)
     async def _favicon() -> JSONResponse:  # node PUBLIC_FILES maps it to null -> 404
