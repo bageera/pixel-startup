@@ -34,7 +34,9 @@
             filter: url(#hand-smooth);
         }
         
-        #ui.hud-hidden > *:not(#hudCollapse) { display: none; }
+        /* !important: the G32 chip blocks carry inline display:flex, which beats
+           any stylesheet rule — without it the HUD never fully retracts. */
+        #ui.hud-hidden > *:not(#hudCollapse) { display: none !important; }
         #hudCollapse { display: inline-block; }
 
         /* Panel dock: undocked = a dock affordance in the tab bar; docked = the panel
