@@ -2,6 +2,12 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <!-- unsharp mask for the canvas: bilinear 2x + edge restore = hand-drawn feel -->
+    <svg width="0" height="0" style="position:absolute">
+        <filter id="hand-smooth">
+            <feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix="0 -1 0 -1 5 -1 0 -1 0"/>
+        </filter>
+    </svg>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pixel Office — Pixel Startup Agent Visualizer</title>
     <style>
@@ -25,6 +31,7 @@
         
         canvas {
             background: #e8e4d9;
+            filter: url(#hand-smooth);
         }
         
         #ui.hud-hidden > *:not(#hudCollapse) { display: none; }

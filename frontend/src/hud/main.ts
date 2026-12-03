@@ -186,8 +186,12 @@ canvas.style.height = '800px';
 const ctx = canvas.getContext('2d');
 (window as unknown as Record<string, unknown>).ctx = ctx; // office-render.js draws name labels via the bare page-global ctx
 (window as unknown as Record<string, unknown>).__pixelDpr = PIXEL_DPR;
-// Crisp 2x: nearest-neighbor upscale (2x2 blocks) — high-res pixel art, no bilinear fuzz.
-ctx.imageSmoothingEnabled = false;
+// Smooth 2x: bilinear upscale on the DPR-scaled ctx, paired with the SVG
+// unsharp filter on #gameCanvas (index.html) that restores edge definition —
+// soft interiors, crisp outlines = the "hand drawn" look (nearest = blocky,
+// bilinear alone = fuzzy).
+ctx.imageSmoothingEnabled = true;
+ctx.imageSmoothingQuality = 'high';
 ctx.scale(PIXEL_DPR, PIXEL_DPR);
 
 // Configuration
