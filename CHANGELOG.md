@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Changed
+- **C6 — dashboard structural cleanup (post-release):** the node-era dual-path fetch collapses to a plain JSON fetch; the dashboard session is server truth with the `pixelAdminAuth` sessionStorage hint removed and a real sign-out (`POST /api/v1/auth/logout` expires the shared cookie); per-view wiring lands — the 22-name window bridge is deleted and every interaction dispatches through one delegated `data-act` click/change pair.
+
 ### Fixed
 - **HUD and dashboard demanded two logins:** they already share the one
   `pixel_session` cookie (one process, one secret, one `/api/auth/login`

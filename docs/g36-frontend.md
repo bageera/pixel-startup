@@ -43,8 +43,38 @@ Drift-window note: until C5, the root HTMLs keep being the served source while
 `frontend/` becomes the maintained source — each split commit re-verifies the
 vite dev page against the served page to keep them honest.
 
+
 ## Shipped
 
+### C6 — dashboard structural overhaul (2026-12-03)
+
+Owner chose structure-first (per-view conversion, window-bridge removal,
+strict types, drop the sessionStorage flag) with the backend-status strip and
+node-era leftovers in scope. Shipped as three commits:
+
+- **C6a** — the node-era dual-path fetch is retired: `/api/v1` is
+  python-native everywhere, so `fetchApi`'s v1-first/legacy-fallback cascade
+  collapses to a plain JSON fetch and all 16 call sites drop the duplicate
+  legacy argument.
+- **C6b** — the dashboard session is server truth: the `pixelAdminAuth`
+  sessionStorage hint is gone (the cookie was always the authority);
+  logout grows a real `POST /api/v1/auth/logout` (`Max-Age=0` on the shared
+  cookie); the module and the no-build root both sign out for real.
+  Browser-verified fresh-jar: pre 401 → login → logout 200 → post 401.
+- **C6c** — per-view wiring: the 22-name window bridge is deleted. One
+  delegated document click listener and one change listener dispatch every
+  interaction — the 24 former markup attributes plus 9 dynamic template
+  sites (graph node select + branch toggles, char rows with its four update
+  fields, room rows) — through a typed `ACTS` map keyed by `data-act`; the
+  login form wires its submit listener directly. The no-build root keeps its
+  inline attrs + global script (classic scope still resolves there) on
+  purpose. Browser-verified: wired login, tab switches, brush select,
+  addNewRoom (rooms 3→4 in server truth), a char-field rename roundtrip
+  through the delegated listener, minimap.
+
+Strict-type note: with `noImplicitAny: true` the dashboard module compiles
+CLEAN — the only implicit-any debt in the whole frontend is the HUD (100
+sites), pinned under Pending.
 ### C5b — node retirement; CRM is harness-deferred (2026-12-03)
 
 - **Owner decisions honored:** python never reads the openclaw workspace —
@@ -226,11 +256,10 @@ vite dev page against the served page to keep them honest.
 
 ## Pending
 
-- None in G36. The window bridges stay until per-view wiring converts the
-  inline attributes to addEventListener; `noImplicitAny` re-tightens per view
-  during the carve; the root HTMLs (now only the no-build fallback) delete
-  whenever the dist becomes unconditional. Resume record: last green commit
-  is C5b.
+- Only HUD debt remains under the frontend ladder: the office HUD module's
+  100 implicit-any sites (parameters + index signatures) block the shared
+  `noImplicitAny: true` flip — a mechanical annotation pass — then the
+  tsconfig tightens for both modules.
 - Harness-follow-ups live with the openclaw side: when the harness connection
   lands, the CRM/contacts/sync surfaces come back from the harness-determined
   location (owner decision recorded in C5b).
