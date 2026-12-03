@@ -10,9 +10,19 @@ export default defineConfig({
         target: process.env.VITE_API_UPSTREAM ?? "http://localhost:19000",
         changeOrigin: true,
       },
+      "/assets": {
+        target: process.env.VITE_API_UPSTREAM ?? "http://localhost:19000",
+        changeOrigin: true,
+      },
     },
   },
   build: {
     outDir: "dist",
+    rollupOptions: {
+      input: {
+        main: new URL("./index.html", import.meta.url).pathname,
+        dashboard: new URL("./dashboard.html", import.meta.url).pathname,
+      },
+    },
   },
 });

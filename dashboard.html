@@ -760,7 +760,7 @@ if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (na
         async function plantIdea() {
             const title = document.getElementById('newIdeaTitle').value.trim();
             if (!title) return;
-            await fetchApi('POST', '/api/v1/graph/nodes', { kind: 'idea', title });
+            await fetchApi('POST', '/api/v1/graph/nodes', '/api/v1/graph/nodes', { kind: 'idea', title });
             document.getElementById('newIdeaTitle').value = '';
             await loadGraph();
         }
@@ -770,7 +770,7 @@ if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (na
             const to = document.getElementById('edgeTo').value;
             const kind = document.getElementById('edgeKind').value;
             if (from === to) return;
-            await fetchApi('POST', '/api/v1/graph/edges', { from_id: from, to_id: to, kind });
+            await fetchApi('POST', '/api/v1/graph/edges', '/api/v1/graph/edges', { from_id: from, to_id: to, kind });
             await loadGraph();
         }
 

@@ -5,6 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
+    "useUnknownInCatchVariables": false,
     "noEmit": true,
     "isolatedModules": true,
     "skipLibCheck": true,

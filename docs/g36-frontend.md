@@ -45,6 +45,38 @@ vite dev page against the served page to keep them honest.
 
 ## Shipped
 
+### C3 — dashboard module split (2026-12-03)
+
+- `frontend/dashboard.html`: markup/CSS byte-identical, one module tag;
+  `frontend/src/dashboard/main.ts` — the 1,251-line dashboard script as a
+  typed module (82 `getElementById` sites through one narrow-cast `$()`
+  helper), `assetProbe.ts` — the office-art probe script.
+- **G36 window bridge**: the markup and innerHTML templates address handlers
+  via inline `onclick`/`onchange` attributes (global-scope semantics); the
+  interaction surface (22 handler names) is bridged with
+  `Object.assign(window, ...)` until per-view wiring converts the attributes
+  (C4+). Attribute handlers keep working unchanged.
+- `vite.config.ts`: `/assets` dev proxy + both build inputs; build emits
+  `dist/dashboard.html` (26.9 kB) + dashboard JS 40.4 kB. tsconfig gains
+  `useUnknownInCatchVariables: false` (legacy `e.message` catch sites).
+- **Two latent bugs surfaced by typing, fixed in BOTH sources** (root
+  dashboard.html + module): (1) `plantIdea`/`connectNodes` passed the payload
+  in `pathLegacy`, so the POST body was never sent — plant seed / edge link
+  silently no-oped; the v1 path now repeats as the legacy arg so the body
+  rides `payloadBody`. (2) `selectGraphNode` referenced the renderGraph-local
+  `esc` and threw ReferenceError on every node click (detail panel never
+  rendered) — a module-level `esc` serves all render paths.
+- Verified in the browser (vite dev :5173 → uvicorn :19000): module boot →
+  login screen from module code alone; bridged `onsubmit` login works
+  end-to-end; authed dashboard renders tabs/backend strip/chief/move-in with
+  live config data (version tag v1.8.0); the `switchTab` bridge drives all
+  four views (grid = 500 cells; Living/Scene degrade honestly at 401).
+  Diagnosis note: the first boot blank-screen was a `$()` self-recursion
+  landmine from the mechanical regex pass (it rewrote the helper's own body);
+  fixed, and the temp boot instrumentation used to find it is removed.
+- Gates: `tsc --noEmit` clean; `npm run build` green; npm test 65 passed
+  0 failed; pytest 393 collected (junit), exit 0.
+
 ### C2 — typed API client (2026-12-03)
 
 - `tools/gen-api-types.py`: offline `get_openapi()` dump →
@@ -75,6 +107,8 @@ vite dev page against the served page to keep them honest.
 
 ## Pending
 
-- C3 (dashboard split), C4 (HUD split), C5 (cutover + node retirement, in
-  order; C5 coordinates with the 5-shape node port). Resume record: last green
-  commit is C2.
+- C4 (HUD split), C5 (cutover + node retirement; C5 coordinates with the
+  5-shape node port). Resume record: last green commit is C3.
+- C4+ debt note: the window bridge stays until per-view wiring converts the
+  inline attributes to addEventListener; the deep module carve (graph/scene/
+  tabs seams) happens inside frontend/src without re-touching the served html.

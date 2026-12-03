@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pixel Office Dashboard — Pixel Startup</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* G25 dashboard modernization: 32-bit chrome (truecolor depth: alpha, gradients, glow)
+           over an intentionally 8-bit pixel ART layer (sprites + collision grid stay
+           `image-rendering: pixelated`). The startup journey: retro roots, richer climb. */
+        :root {
+            --office-bg-url: url('assets/oficina-placeholder.png');
+            --bg-0: #070b14;
+            --bg-1: #0b1424;
+            --panel: linear-gradient(180deg, rgba(26, 38, 66, .92), rgba(14, 22, 40, .95));
+            --panel-soft: linear-gradient(180deg, rgba(22, 32, 58, .85), rgba(13, 20, 36, .9));
+            --edge: rgba(125, 160, 255, .22);
+            --edge-bright: rgba(125, 170, 255, .45);
+            --accent: #38bdf8;
+            --accent-2: #a78bfa;
+            --ok: #34d399;
+            --warn: #fbbf24;
+            --bad: #fb7185;
+            --text: #e2e8f0;
+            --text-dim: #8b98b8;
+        }
+        body {
+            background:
+                radial-gradient(circle at 18% -10%, rgba(56, 189, 248, .10) 0%, transparent 55%),
+                radial-gradient(circle at 85% 115%, rgba(167, 139, 250, .10) 0%, transparent 50%),
+                linear-gradient(180deg, var(--bg-1), var(--bg-0));
+            color: var(--text);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+        }
+        /* Glass panels + header (replaces flat slate fills in place) */
+        .bg-slate-800 { background: var(--panel) !important; border-color: var(--edge) !important; }
+        .bg-slate-900 { background: rgba(7, 11, 20, .72) !important; border-color: var(--edge) !important; }
+        .bg-slate-700 { background: rgba(30, 44, 74, .8) !important; }
+        header.bg-slate-800 {
+            background: linear-gradient(180deg, rgba(23, 34, 60, .88), rgba(12, 19, 34, .92)) !important;
+            backdrop-filter: blur(8px);
+            border-bottom: 1px solid var(--edge-bright) !important;
+        }
+        .bg-\[\#0f0f1a\] { background: linear-gradient(180deg, var(--bg-1), var(--bg-0)) !important; }
+        header h1 { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 0 28px rgba(56, 189, 248, .25); }
+        .text-slate-400, .text-slate-300 { color: var(--text-dim) !important; }
+        /* Accented buttons: truecolor gradients + glow */
+        .bg-blue-600 { background: linear-gradient(135deg, var(--accent), var(--accent-2)) !important; box-shadow: 0 2px 14px rgba(56, 189, 248, .30); }
+        .bg-blue-600:hover { box-shadow: 0 2px 22px rgba(56, 189, 248, .45); }
+        .bg-purple-600 { background: linear-gradient(135deg, var(--accent-2), #6d5cd8) !important; box-shadow: 0 2px 14px rgba(167, 139, 250, .30); }
+        .bg-green-600 { background: linear-gradient(135deg, #22c58e, #0ea56e) !important; box-shadow: 0 2px 14px rgba(52, 211, 153, .30); }
+        /* Tabs */
+        .tab-active { border-bottom: 2px solid transparent; border-image: linear-gradient(90deg, var(--accent), var(--accent-2)) 1; color: var(--accent); text-shadow: 0 0 12px rgba(56, 189, 248, .4); }
+        .tab-inactive { color: var(--text-dim); }
+        .tab-inactive:hover { color: var(--text); }
+        .pixel-art {
+            image-rendering: pixelated;
+        }
+        .minimap-marker {
+            transition: all 0.2s;
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(20, 20px);
+            grid-template-rows: repeat(25, 20px);
+            gap: 1px;
+            background: #1c2438;
+            border: 2px solid var(--edge-bright);
+            box-shadow: 0 0 24px rgba(56, 189, 248, .12);
+            width: fit-content;
+            position: relative;
+        }
+        .grid-bg-img {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            opacity: 0.4;
+            background-image: var(--office-bg-url);
+            background-size: 100% 100%;
+            z-index: 0;
+            image-rendering: pixelated;
+        }
+        .grid-cell {
+            width: 20px;
+            height: 20px;
+            background: rgba(0,0,0,0.4);
+            cursor: crosshair;
+            transition: opacity 0.1s;
+            z-index: 10;
+        }
+        .grid-cell:hover {
+            opacity: 0.8;
+            border: 1px solid #fff;
+            z-index: 20;
+        }
+        /* Visual obstacles on top of background */
+        .cell-0 { background: transparent; } /* Floor */
+        .cell-1 { background: rgba(239, 68, 68, 0.6); } /* Wall (Red) */
+        .cell-2 { background: rgba(234, 179, 8, 0.6); } /* Door (Amarillo) */
+        .cell-3 { background: rgba(34, 197, 94, 0.6); } /* Chair/Furniture (Green) */
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-0); }
+        ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, .35); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, .55); }
+
+        /* Backend ops strip (api/v1): services + office roster at a glance */
+        #backendStrip {
+            display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+            font-size: 11px; color: var(--text-dim);
+            padding: 8px 16px;
+            background: var(--panel-soft);
+            border-bottom: 1px solid var(--edge);
+        }
+        #backendStrip .svc b { color: var(--text); font-weight: 600; }
+        #backendStrip .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; box-shadow: 0 0 8px currentColor; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+.pixel-lite *, .pixel-lite *::before, .pixel-lite *::after { animation: none !important; transition: none !important; filter: none !important; }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex flex-col font-sans relative">
+
+    <!-- LOGIN SCREEN -->
+    <div id="loginScreen" class="absolute inset-0 z-50 flex items-center justify-center bg-[#0f0f1a] hidden">
+        <div class="bg-gray-800 p-8 rounded-xl shadow-2xl border border-gray-700 w-full max-w-sm">
+            <h1 class="text-3xl font-bold mb-6 text-center text-blue-400">Admin Access</h1>
+            <form id="loginForm" onsubmit="event.preventDefault(); checkLogin();">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium mb-1 text-slate-300">Password</label>
+                    <input type="password" id="passwordInput" class="w-full bg-slate-900 border border-slate-600 rounded px-4 py-2 focus:outline-none focus:border-blue-500 text-white" placeholder="Enter password" autocomplete="current-password">
+                    <p id="loginError" class="text-red-500 text-sm mt-2 hidden">Password incorrect.</p>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded transition-colors shadow shadow-blue-500/30">
+                    Ingresar
+                </button>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- MAIN DASHBOARD -->
+    <div id="dashboardScreen" class="flex flex-col h-screen hidden">
+        <!-- HEADER -->
+        <header class="bg-slate-800 border-b border-slate-700 p-4 shrink-0 shadow-lg z-20">
+            <div class="max-w-7xl mx-auto flex justify-between items-center">
+                <h1 class="text-2xl font-bold text-blue-400 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+                    Pixel Controle Panel
+                </h1>
+                
+                <div class="flex gap-4">
+                    <button onclick="exportConfig()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded-lg transition-colors shadow shadow-blue-500/30 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        Export
+                    </button>
+                    <button onclick="document.getElementById('importConfigInput').click()" class="bg-purple-600 hover:bg-purple-500 text-white font-bold py-2 px-4 rounded-lg transition-colors shadow shadow-purple-500/30 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        Import
+                    </button>
+                    <input type="file" id="importConfigInput" accept=".json" class="hidden" onchange="importConfig(event)">
+                    
+                    <button onclick="saveAllAndGoToApp()" class="bg-green-600 hover:bg-green-500 text-white font-bold py-2 px-6 rounded-lg transition-colors shadow shadow-green-500/30 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                        Save e Ir a la Oficina
+                    </button>
+                    <button onclick="logout()" class="bg-slate-700 hover:bg-slate-600 text-slate-300 font-bold py-2 px-4 rounded transition-colors border border-slate-600">
+                        Logout
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- TABS -->
+        <div class="bg-slate-800 shrink-0 border-b border-slate-700 z-10 px-4">
+            <div class="max-w-7xl mx-auto flex gap-6 px-4">
+                <button onclick="switchTab('chars')" id="tabBtnChars" class="py-3 px-2 text-sm font-bold tab-active flex items-center gap-2 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                    Characters y Ubicación
+                </button>
+                <button onclick="switchTab('map')" id="tabBtnMap" class="py-3 px-2 text-sm font-bold tab-inactive flex items-center gap-2 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+                    Collisions & Rooms (AI)
+                </button>
+                <button onclick="switchTab('living')" id="tabBtnLiving" class="py-3 px-2 text-sm font-bold tab-inactive flex items-center gap-2 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M20 4L8.12 10.06"></path><path d="M14 12l6 8"></path><path d="M8.9 13.94L20 20"></path></svg>
+                    Living Startup
+                </button>
+                <button onclick="switchTab('scene')" id="tabBtnScene" class="py-3 px-2 text-sm font-bold tab-inactive flex items-center gap-2 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M7 12h10M12 7v10"></path></svg>
+                    Office Scene
+                </button>
+            </div>
+        </div>
+
+        <!-- BACKEND STRIP (api/v1 ops view: services + roster, honest when offline) -->
+        <div id="backendStrip" class="shrink-0">
+            <span style="font-weight:600;color:var(--text);">Backend</span>
+            <span id="backendStripBody" style="display:flex;flex-wrap:wrap;gap:8px 16px;">checking…</span>
+        </div>
+
+        <!-- CHIEF OF STAFF: harness + allowed communication channels (owner) -->
+        <div id="chiefPanel" class="shrink-0" style="padding:6px 12px; border-top:1px solid #26263a; font-size:12px; color:var(--text-dim); display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center;">
+            <span style="font-weight:600;color:var(--text);">Chief</span>
+            <span id="chiefPanelBody">checking…</span>
+        </div>
+
+        <!-- CONTENT AREA -->
+        <div class="flex-1 overflow-hidden relative bg-[#0f0f1a]">
+            <!-- VIEW: LIVING STARTUP (G30 — lazy: rendered only when opened) -->
+            <div id="viewLiving" class="absolute inset-0 hidden flex-col w-full max-w-7xl mx-auto p-4 gap-3">
+                <div class="flex items-center gap-3 shrink-0">
+                    <span id="livingPolicy" class="text-xs text-slate-400">policy: —</span>
+                    <span class="text-xs text-slate-500">pan = drag · zoom = wheel · click = select · ▸/▾ = branch</span>
+                    <div class="flex-1"></div>
+                    <input id="newIdeaTitle" class="bg-slate-900 border border-slate-600 rounded px-2 py-1 text-sm text-slate-200" placeholder="New idea (seed)…">
+                    <button onclick="plantIdea()" class="bg-green-600 hover:bg-green-500 text-white text-xs font-bold py-1.5 px-3 rounded transition-colors">Plant seed</button>
+                    <button onclick="loadGraph(true)" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold py-1.5 px-3 rounded transition-colors">Refresh</button>
+                </div>
+                <div class="flex flex-1 gap-3 min-h-0">
+                    <div id="graphViewport" class="flex-1 relative overflow-hidden bg-[#0c0c16] border border-slate-700 rounded-lg" style="cursor: grab;">
+                        <svg id="graphSvg" width="100%" height="100%">
+                            <g id="graphRoot" transform="translate(80,60) scale(1)"></g>
+                        </svg>
+                    </div>
+                    <div class="w-80 shrink-0 overflow-y-auto bg-slate-900/70 border border-slate-700 rounded-lg p-3 text-slate-200 space-y-3">
+                        <div id="livingDetail" class="text-xs text-slate-500">Select an idea…</div>
+                        <div class="pt-2 border-t border-slate-700">
+                            <div class="text-xs font-bold text-slate-400 mb-1">Connect related (no duplicates)</div>
+                            <div class="flex gap-1 items-center">
+                                <select id="edgeFrom" class="bg-slate-800 border border-slate-600 rounded text-xs p-1 flex-1 text-slate-200"></select>
+                                <span class="text-slate-400 text-xs">→</span>
+                                <select id="edgeTo" class="bg-slate-800 border border-slate-600 rounded text-xs p-1 flex-1 text-slate-200"></select>
+                            </div>
+                            <div class="flex gap-1 mt-1">
+                                <select id="edgeKind" class="bg-slate-800 border border-slate-600 rounded text-xs p-1 text-slate-200">
+                                    <option value="related">related</option>
+                                    <option value="depends_on">depends on</option>
+                                </select>
+                                <button onclick="connectNodes()" class="bg-slate-600 hover:bg-slate-500 text-white text-xs font-bold py-1 px-2 rounded">Link</button>
+                            </div>
+                        </div>
+                        <div class="pt-2 border-t border-slate-700">
+                            <div class="text-xs font-bold text-slate-400 mb-1">Stalled work</div>
+                            <div id="livingStalled" class="text-xs space-y-1"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: OFFICE SCENE (G32-C — bounded manifest view, SVG, no canvas, redraw only on fetch) -->
+            <div id="viewScene" class="absolute inset-0 hidden flex-col w-full max-w-7xl mx-auto p-4 gap-3">
+                <div class="flex items-center gap-3 shrink-0">
+                    <span id="sceneMeta" class="text-xs text-slate-400">scene: —</span>
+                    <div class="flex-1"></div>
+                    <button onclick="loadScene(true)" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold py-1.5 px-3 rounded transition-colors">Refresh</button>
+                </div>
+                <div id="sceneDetail" class="shrink-0 text-xs text-slate-400" style="display:none;"></div>
+                <div id="sceneViewport" class="flex-1 relative overflow-auto bg-[#0c0c16] border border-slate-700 rounded-lg">
+                    <svg id="sceneSvg" width="100%" height="100%">
+                        <g id="sceneRoot"></g>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- VIEW: CHARACTERS -->
+            <div id="viewChars" class="absolute inset-0 p-6 overflow-y-auto w-full max-w-7xl mx-auto flex flex-col">
+
+                <div class="bg-slate-800 rounded-xl p-6 shadow-lg border border-slate-700 mb-8 shrink-0">
+                    <div class="flex justify-between items-center mb-3">
+                        <h2 class="text-xl font-semibold text-slate-200">Startup &amp; Move-in <span id="dpiVersion" class="text-xs text-slate-500 font-normal"></span></h2>
+                        <button onclick="saveStartup()" class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold py-1.5 px-4 rounded-lg transition-colors">Save Startup</button>
+                    </div>
+                    <div id="moveInChecks" class="text-sm text-slate-400 mb-3 flex flex-col gap-1">
+                        <!-- Generado por JS (checklist: chief human, direction, goals) -->
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <input id="startupDirection" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-blue-500" placeholder="Startup direction (e.g. Own the AI-ops office niche)">
+                        <input id="startupGoals" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-blue-500" placeholder="Goals, comma separated (e.g. office chat live, comms wired)">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 flex-1 min-h-0 items-start">
+                    
+                    <div class="bg-slate-800 rounded-xl p-6 shadow-lg border border-slate-700 max-h-full flex flex-col">
+                        <h2 class="text-xl font-semibold mb-4 text-slate-200 shrink-0">Configuration Individual</h2>
+                        <div id="characterList" class="space-y-4 overflow-y-auto pr-2 pb-4">
+                            <!-- Generado por JS -->
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-800 rounded-xl p-6 shadow-lg border border-slate-700 sticky top-0">
+                        <h2 class="text-xl font-semibold mb-2 text-slate-200">Initial Position Map</h2>
+                        <p class="text-sm text-slate-400 mb-4" id="mapInstruction">Select a character from the list to place them.</p>
+
+                        <!-- Minimap container -->
+                        <div class="relative mx-auto border-2 border-slate-600 rounded overflow-hidden shadow-inner bg-slate-900" style="width: 320px; height: 400px; cursor: crosshair;" onclick="handleMinimapClick(event)" id="minimapWrap">
+                            <img id="officePreview" src="assets/oficina-placeholder.png" class="w-full h-full object-cover pixel-art opacity-60" draggable="false" alt="Office layout preview">
+                            <div id="markersContainer" class="absolute inset-0 pointer-events-none"></div>
+                        </div>
+
+                        <!-- G22: environment selection -->
+                        <div class="mt-4 pt-4 border-t border-slate-700">
+                            <h3 class="text-sm font-bold text-slate-200 mb-2">Environment</h3>
+                            <div class="flex gap-2">
+                                <select id="envSelect" class="flex-1 bg-slate-900 border border-slate-600 text-slate-200 text-sm rounded px-2 py-2" onchange="applyEnvironmentSelection()"></select>
+                            </div>
+                            <p id="envStatus" class="text-xs text-slate-400 mt-2"></p>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- VIEW: MAP / COLLISIONS -->
+            <div id="viewMap" class="absolute inset-0 p-6 hidden flex w-full max-w-7xl mx-auto gap-6">
+                
+                <!-- Central Panel: Grid Editor -->
+                <div class="flex-1 bg-slate-800 rounded-xl shadow-lg border border-slate-700 flex flex-col overflow-hidden">
+                    <div class="bg-slate-900 p-3 border-b border-slate-700 flex justify-between items-center">
+                        <h2 class="text-lg font-bold text-white">Editor de Plano</h2>
+                        <div class="flex gap-2">
+                            <span class="text-xs bg-slate-800 text-slate-400 px-3 py-1 rounded border border-slate-700 font-mono" id="coordTracker">X: 0, Y: 0</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Barra de tools (Top) -->
+                    <div class="bg-slate-800 p-2 border-b border-slate-700 flex flex-wrap gap-2 items-center justify-center shadow-inner">
+                        
+                        <div class="text-xs font-bold text-slate-400 uppercase mr-2 tracking-wider">Terreno:</div>
+                        
+                        <button onclick="setMapBrush('terrain', 0)" id="brush-0" class="brush-btn px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-xs rounded border border-slate-500 shadow-sm flex items-center gap-2 transition-colors">
+                            <div class="w-3 h-3 bg-gray-500 rounded-sm border border-gray-900"></div> Floor (Erase)
+                        </button>
+                        <button onclick="setMapBrush('terrain', 1)" id="brush-1" class="brush-btn px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-xs rounded border border-slate-500 shadow-sm flex items-center gap-2 transition-colors">
+                            <div class="w-3 h-3 bg-red-500 rounded-sm opacity-80 border border-gray-900"></div> Wall (Muro)
+                        </button>
+                        <button onclick="setMapBrush('terrain', 2)" id="brush-2" class="brush-btn px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-xs rounded border border-slate-500 shadow-sm flex items-center gap-2 transition-colors">
+                            <div class="w-3 h-3 bg-yellow-500 rounded-sm opacity-80 border border-gray-900"></div> Door
+                        </button>
+                        <button onclick="setMapBrush('terrain', 3)" id="brush-3" class="brush-btn px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-xs rounded border border-slate-500 shadow-sm flex items-center gap-2 transition-colors">
+                            <div class="w-3 h-3 bg-green-500 rounded-sm opacity-80 border border-gray-900"></div> Chair (Destino)
+                        </button>
+                    </div>
+
+                    <div class="flex-1 overflow-auto bg-[#0f0f1a] flex items-center justify-center p-4">
+                        <!-- El grid en sí -->
+                        <div id="interactiveGrid" class="grid-container shadow-[0_0_20px_rgba(0,0,0,0.5)]">
+                            <div class="grid-bg-img"></div>
+                            <!-- Cells via JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI Mapping Side Panel (Right) -->
+                <div class="w-80 flex flex-col gap-4">
+                    
+                    <div class="bg-slate-800 rounded-xl flex-1 border border-slate-700 shadow-lg flex flex-col overflow-hidden">
+                        <div class="p-3 border-b border-slate-700 bg-slate-900 flex justify-between items-center">
+                            <h3 class="text-sm font-bold text-white">Mapeo Rooms Inteligencia Art.</h3>
+                        </div>
+                        
+                        <div class="p-3 border-b border-slate-700 bg-slate-800">
+                            <button onclick="setMapBrush('room')" id="brush-room" class="w-full brush-btn px-3 py-2 bg-purple-700 hover:bg-purple-600 text-white text-xs rounded border border-purple-500 shadow flex justify-center items-center gap-2 transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path><circle cx="11" cy="11" r="2"></circle></svg>
+                                Paint Rooms (IA)
+                            </button>
+                            <p class="text-[10px] text-slate-400 mt-2 text-center leading-tight">Activa este pincel y select una room abajo para vincular secciones a esa room.</p>
+                        </div>
+
+                        <div class="flex-1 overflow-y-auto p-3" id="roomListDashboard">
+                            <!-- JS Rooms -->
+                        </div>
+
+                        <div class="p-3 border-t border-slate-700 bg-slate-900">
+                            <button onclick="addNewRoom()" class="w-full py-2 bg-slate-700 hover:bg-slate-600 text-white text-xs rounded border border-slate-500 border-dashed transition-colors flex items-center justify-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                                New Habitación
+                            </button>
+                        </div>
+                    </div>
+
+                        <!-- AI Configuration -->
+                        <div class="bg-gray-800 p-4 rounded-xl border border-gray-700 shadow-lg shrink-0">
+                            <h3 class="text-xs font-bold text-blue-400 mb-2 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                                AI API Configuration
+                            </h3>
+                            <label class="block text-[10px] text-slate-400 mb-1">LiteLLM API URL</label>
+                            <input type="text" id="ollamaApiUrl" onchange="saveApiKey()" spellcheck="false" class="w-full bg-slate-900 border border-slate-600 text-xs px-2 py-1.5 rounded text-white focus:outline-none focus:border-blue-400 mb-2" placeholder="https://litellm.example.com">
+                            <p class="text-[9px] text-slate-500 leading-tight">Configured model: <strong class="text-slate-300">glm-5.3-flash (via LiteLLM)</strong><br>For processing natural language commands.</p>
+                        </div>
+            </div>
+
+
+    <script type="module" src="/src/dashboard/main.ts"></script>
+</body>
+</html>
