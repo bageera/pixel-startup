@@ -2384,9 +2384,10 @@ async function pollRuntimePresence() {
         const detail = (runtime) => (p.agents || [])
             .filter(a => a.runtime === runtime)
             .map(a => `${a.name}: ${a.detail}`).join('\n') || 'offline';
-        const chip = (label, online, tip) => {
+        const chip = (label, short, online, tip) => {
             const dot = online ? '#4ade80' : '#6b7280';
-            return `<span style="color:#9ca3af;" title="${detail(tip).replace(/"/g, '&quot;')}"><span style="color:${dot};">●</span>${compact ? '' : ' ' + label}</span>`;
+            // Collapsed: dot + short tag (state color + tooltip carry the rest)
+            return `<span style="color:#9ca3af;${compact ? 'font-size:10px;' : ''}" title="${detail(tip).replace(/"/g, '&quot;')}"><span style="color:${dot};">●</span> ${compact ? short : label}</span>`;
         };
         const h = p.hermes || {};
         const oc = p.openclaw || {};
@@ -2394,11 +2395,13 @@ async function pollRuntimePresence() {
         const hLabel = gwRunning
             ? `Hermes · ${h.sessions.length} ${t(h.sessions.length === 1 ? 'session' : 'sessions')}${(h.platforms || []).length ? ' · ' + t('channels') + ': ' + h.platforms.join(',') : ''}`
             : 'Hermes · ' + t('offline');
+        const hShort = gwRunning ? `Hermes·${h.sessions.length}` : 'Hermes·off';
+        const ocShort = oc.online ? (oc.models ? `OpenClaw·${oc.models.length}` : 'OpenClaw') : 'OpenClaw·off';
         box.innerHTML =
-            chip(hLabel, !!h.online, 'hermes') +
+            chip(hLabel, hShort, !!h.online, 'hermes') +
             chip(oc.online
                 ? (oc.models ? `OpenClaw · ${oc.models.length} ${t(oc.models.length === 1 ? 'model' : 'models')}` : 'OpenClaw')
-                : 'OpenClaw · ' + t('offline'), !!oc.online, 'openclaw');
+                : 'OpenClaw · ' + t('offline'), ocShort, !!oc.online, 'openclaw');
     } catch (e) { /* chips keep last state on transient errors */ }
 }
 pollRuntimePresence();
@@ -2432,8 +2435,11 @@ async function pollOfficeStatus() {
         const empRows = (s.employees || []).map(e => {
             const color = lcColor[e.lifecycle] || (e.lifecycle === 'retired' ? '#6b7280' : '#9ca3af');
             const check = e.binding_verified ? ' <span style="color:#4ade80;" title="' + esc(t('bindingVerified')) + '">✓</span>' : '';
+            // Collapsed: dot + name only (lifecycle = dot color, detail in tooltip)
             const icon = `<span style="color:${color};" title="${esc(e.display_name)} · ${esc(e.lifecycle)}${e.binding_verified ? ' ' + esc(t('bindingVerified')) : ''}">●</span>`;
-            return compact ? icon + check : `${icon} ${esc(e.display_name)} · ${esc(e.lifecycle)}${check}`;
+            return compact
+                ? `<span style="font-size:10px;" title="${esc(e.display_name)} · ${esc(e.lifecycle)}">${icon} ${esc(e.display_name.split(' ')[0])}${check}</span>`
+                : `${icon} ${esc(e.display_name)} · ${esc(e.lifecycle)}${check}`;
         }).join('');
         const obsRows = (s.observations || []).map(o => {
             const dot = o.observed && o.observed.online ? '#4ade80' : '#6b7280';
@@ -2441,7 +2447,9 @@ async function pollOfficeStatus() {
                 ? esc(o.observed.online ? t('live') : t('offline'))
                 : esc(o.registry_state);  // registry-only verdict, honestly labeled
             const icon = `<span style="color:${dot};" title="[${esc(o.source)}] ${esc(o.provider_id)}: ${verdict}">●</span>`;
-            return compact ? icon : icon + ` ${esc(o.provider_id)}: ${verdict}`;
+            return compact
+                ? `<span style="font-size:10px;" title="[${esc(o.source)}] ${esc(o.provider_id)}: ${verdict}">${icon} ${esc(o.provider_id)}</span>`
+                : icon + ` ${esc(o.provider_id)}: ${verdict}`;
         }).join('');
         box.innerHTML = header + empRows + obsRows;
     } catch (e) {
