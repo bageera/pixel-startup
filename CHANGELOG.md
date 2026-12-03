@@ -3,7 +3,7 @@
 All notable changes to **Pixel Startup** (formerly "Pixel Office"; the visual environment keeps that name) are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.8.1] - 2026-12-03
 
 ### Added
 - **G36 phase 1 — UI moves to `frontend/` (vite + typescript):** the dashboard and the office HUD ship as typed ES modules (`frontend/src/dashboard/main.ts`, `frontend/src/hud/main.ts`) with a dev proxy to the python backend (`npm run dev`); `npm run gen-api` derives the OpenAPI surface offline (`tools/gen-api-types.py` → `frontend/src/api/schema.d.ts`, 77 typed paths; public docs stay disabled); `npm run build` bundles both pages. Inline-handler interaction surfaces keep working through explicit window bridges (10 names per page). Canvas parity: the HUD's renderer/loop modules (`assets/office-loop.js`, `assets/office-render.js`) are untouched classic scripts; the port passes `canvas` explicitly and mirrors the renderer's lexical page-globals (`ctx`/`spriteManager`/`startTime`) onto window. Tracked ledger with per-step detail: `docs/g36-frontend.md`.
@@ -15,6 +15,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - **G36 C5b — the deprecated node tier is retired:** the gateway catch-all (proxy to `pixel-legacy-node`), the `NODE_UPSTREAM` settings/env, the node deployment + service in `deploy/pixel-stack.yaml`, the node Dockerfile, and the root node baseline (`server.js`, `contacts.js`, `email.js`, `environments.js`, `integrations.js`, `vault.js` + their node test suites + express/dotenv/ssh2) are deleted. Unknown paths answer the plain not-found envelope. CRM/contacts/:id and sync/status are honest 503s — harness-deferred (owner decision): the office reads no openclaw-workspace data until the agent harness connects and determines where information lives. The HUD version chip calls `/api/v1/version`; contact/sync panels degrade with the harness-deferred message.
 
 ### Fixed
+- **Chief chat froze the whole office ('chief seems stuck' on email questions):** `/api/ai/chat` dispatched the prompt-context build (chief mode runs two sync IMAP mailbox checks) and the sync LiteLLM invoke straight on the event loop — one 30s in-flight LLM call blocked every route. Both now ride `anyio.to_thread.run_sync` (`_blocking_chat`), and every `imaplib.IMAP4_SSL` connect carries `timeout=15` so a slow mail server fails fast. Regression pin: `/api/v1/ping` answers 200 while a slow chief chat is in flight.
+- **Chief self-report honesty (live deployment feedback):** missing `platforms` in openclaw's `gateway.health` no longer renders a false "listening channels: none" (now "not surfaced by the health probe"); the mailbox note distinguishes configured-but-failing from "not configured for the office process (mail credentials ride the work-harness side)".
+- **Deprecated-node `502 {"error":"upstream unavailable"}` on the HUD email routes** vanished: `/api/email/*` are python-native legacy-shape routes backed by the python email read leg.
+
 - **Dashboard graph actions never sent their bodies:** "Plant seed" and "connect related" passed the payload in the wrong `fetchApi` argument, so `POST /api/v1/graph/nodes|edges` went out empty and silently no-oped (v1 path now repeated as the legacy arg so the body rides `payloadBody`). **The Living graph detail panel threw `ReferenceError: esc` on every node click** (it referenced the renderGraph-local `esc`; a module-level esc serves all render paths). Both fixed in the module AND the still-served root dashboard.html.
 
 ---
