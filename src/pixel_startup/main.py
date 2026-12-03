@@ -18,7 +18,6 @@ from typing import cast
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 
 from pixel_startup.api import (
     ai_compat,
@@ -591,11 +590,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from pixel_startup.api import graph as graph_api
 
     app.include_router(graph_api.router)  # G30: living-startup organizational graph
-    # G20-B asset serving: node's PUBLIC_FILES allowlist semantics
-    # (root index.html + dashboard.html; /assets/* static; /favicon.ico 404).
+    # G20-B asset serving: node's PUBLIC_FILES semantics, G36-C5-cutover'd:
+    # frontend/dist (vite-built from frontend/) is the SERVED source; the root
+    # HTMLs remain the no-build fallback until the node tier retires with the
+    # 5-shape port (briefing/ai, contacts/:id(+interactions), sync/status, version).
     repo_root = Path(__file__).resolve().parents[2]
 
     def _page_response(name: str) -> FileResponse:
+        dist = repo_root / "frontend" / "dist" / name
+        if dist.is_file():
+            return FileResponse(dist)
         page = repo_root / name
         if not page.exists():
             raise HTTPException(status_code=404, detail="not found")
@@ -614,8 +618,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"error": {"code": 404, "message": "not found"}}, status_code=404)
 
     assets_dir = repo_root / "assets"
-    if assets_dir.is_dir():
-        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+    dist_assets = repo_root / "frontend" / "dist" / "assets"
+
+    @app.get("/assets/{rest:path}", include_in_schema=False)
+    async def _assets(rest: str) -> FileResponse:
+        # Traversal guard: StaticFiles did this implicitly; the test suite pins it.
+        if any(part == ".." for part in Path(rest).parts):
+            raise HTTPException(status_code=404, detail="not found")
+        for candidate in (assets_dir / rest, dist_assets / rest):
+            if candidate.is_file():  # office art owns the names; hashed vite bundles ride dist
+                return FileResponse(candidate)
+        raise HTTPException(status_code=404, detail="not found")
     # G20 cut-over: gateway MUST be registered last — it is the catch-all that
     # routes not-yet-migrated surfaces to the deprecated node (or refuses).
     app.include_router(gateway.router)

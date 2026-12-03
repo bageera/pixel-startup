@@ -348,6 +348,13 @@ def test_static_assets_allowlist_and_traversal(tmp_path):
                 r = await c.get("/")
                 assert r.status_code == 200 and "pixel" in r.text.lower()
                 assert (await c.get("/dashboard.html")).status_code == 200
+                # G36-C5: when a dist build exists it is the SERVED source.
+                dist_index = Path("frontend/dist/index.html")
+                if dist_index.is_file():
+                    served = await c.get("/")
+                    assert "src=\"/assets/main-" in served.text  # hashed module bundle
+                    probe_asset = served.text.split('src="/assets/')[1].split('"')[0]
+                    assert (await c.get(f"/assets/{probe_asset}")).status_code == 200
                 assert (await c.get("/favicon.ico")).status_code == 404
                 for probe in (
                     "/server.js",

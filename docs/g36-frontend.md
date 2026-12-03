@@ -45,6 +45,42 @@ vite dev page against the served page to keep them honest.
 
 ## Shipped
 
+### C5a — production cutover (2026-12-03)
+
+- `Dockerfile.python` gains a `ui` stage (node:22-slim, `npm ci` + `npm run
+  build`) and the runtime image ships `frontend/dist/` — one self-contained
+  image: python + built UI, no node runtime at serve time.
+- `main.py`: `/` and `/dashboard.html` serve `frontend/dist/*.html` when a
+  build exists, falling back to the root HTMLs for no-build boots (tests and
+  local dev) — the served source is now the vite bundle and the drift window
+  (root HTMLs as served source) closes. `/assets/{rest:path}` replaces the
+  StaticFiles mount with a dual-root handler: repo `assets/` first (office
+  art + office-loop/render modules, ownership unchanged), then
+  `frontend/dist/assets/` (hashed vite bundles). The StaticFiles traversal
+  guard is kept explicitly (the suite pins `..` → 404).
+- `test_office_compat.py` pins the cutover conditionally: with a dist build,
+  `/` serves the hashed module tag and the bundle resolves; CI checkouts
+  without a build pass via the fallback.
+- Verified against the true production shape (uvicorn only, no vite):
+  `/` = dist html + hashed module js 200, office-loop.js 200, traversal 404,
+  `/dashboard.html` 200. Browser: the HUD boots from the served bundle
+  (chars 6, rooms 3, policy live, ~18 draws on load) and the dashboard
+  logs in to the authed view (v1.8.0 tag, tabs, Startup & Move-in live).
+  Note: the backend strip line "api/v1 not reachable — node-only dev mode"
+  is the module's designed honest degradation when the session cannot read
+  `/api/v1/health/services` (requireAuth, 401) — pre-existing, identical
+  before the cutover.
+- Gates: pytest 393 exit 0; npm test 65 passed 0 failed; docker build green
+  including the new vite stage.
+- The rest of C5 (node-tier retirement) rides the 5-shape port: python twins
+  for `/api/briefing/ai`, `/api/contacts/:id(+/:id/interactions)`,
+  `/api/sync/status`, `/api/version` — then gateway.py's catch-all proxy,
+  the `NODE_UPSTREAM` settings, `pixel-legacy-node` in the deploy stack, the
+  node Dockerfile and the root node baseline (server.js + modules +
+  express/dotenv/ssh2) retire in one commit. CRM access is the owner
+  decision inside the port: node read the CRM from the openclaw workspace
+  (`/home/node/.openclaw/workspace/crm/crm.db`); python has no such mount.
+
 ### C4 — HUD module split (2026-12-03)
 
 - `frontend/index.html`: markup byte-identical, one module tag;
@@ -149,9 +185,10 @@ vite dev page against the served page to keep them honest.
 
 ## Pending
 
-- C5 (cutover + node retirement; C5 coordinates with the 5-shape node port).
-  Resume record: last green commit is C4.
-- C5 debt notes: the C3/C4 window bridges stay until per-view wiring converts
-  the inline attributes to addEventListener; `noImplicitAny` re-tightens per
-  view during the carve; root HTMLs and `frontend/` twins must be diffed byte
-  for byte before the dist cutover.
+- C5b (the 5-shape node port → node-tier retirement; see the C5a section for
+  the exact retirement list and the CRM-access owner decision). Resume
+  record: last green commit is C5a.
+- C5b debt notes: the C3/C4 window bridges stay until per-view wiring
+  converts the inline attributes to addEventListener; `noImplicitAny`
+  re-tightens per view during the carve; the root HTMLs delete at C5b (after
+  the cutover they are only the no-build fallback).
