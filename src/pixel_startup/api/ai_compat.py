@@ -300,6 +300,9 @@ _CHIEF_SYSTEM = (
     " results. If the owner speaks of a task that is not on the board, say"
     " plainly that no task row exists yet. Never claim a request was approved,"
     " dispatched or routed unless the board or outcomes show it."
+    " Status wordings must mirror the context exactly: 'unreachable right now'"
+    " stays unavailable, never 'empty'; quote counts as given (1 agents signed"
+    " in is not zero)."
     " Speak in plain human words: employees by name, tasks by intent, counts"
     " as numbers. No task ids, pids, gateway or table jargon unless asked."
     " When asked to EVALUATE: assess feasibility given the roster and harness."
@@ -408,7 +411,8 @@ def _crm_note(request: Request) -> str:
         )
     covered = ", ".join(f"{src}={n}" for src, n in snap["by_source"].items() if n)
     pending = ", ".join(snap["pending_sources"]) or "none"
-    return f"CRM/CONTACTS: {snap['total']} contact(s) - {covered}; pending harness designation: {pending}"
+    note = f"CRM/CONTACTS: {snap['total']} contact(s) - {covered};"
+    return f"{note} pending harness designation: {pending}"
 
 
 @router.get("/api/briefing/ai")
@@ -433,8 +437,15 @@ async def briefing_ai(request: Request, _auth: str = Depends(office_write_auth))
                 "WORK HARNESS: none selected yet (the owner sets it in the chat panel);",
                 "CRM and cross-platform sync therefore report nothing yet.",
             ]
+        inference_configured = (
+            litellm_adapter is not None and getattr(litellm_adapter, "configured", False)
+        )
         parts.append(
-            f"AI INFERENCE: {'configured (model: ' + str(litellm_model) + ')' if litellm_adapter is not None and getattr(litellm_adapter, 'configured', False) else 'not configured'}"
+            "AI INFERENCE: "
+            + (
+                f"configured (model: {litellm_model})" if inference_configured
+                else "not configured"
+            )
         )
         parts.append(
             "VAULT (Vaultwarden): secrets live with the work harness; the office"

@@ -6,7 +6,13 @@ records and audit references ONLY. Customer databases, financial records,
 repositories, ChromaDB contents and MinIO objects stay external.
 
 Concurrency: WAL journal + BEGIN IMMEDIATE for multi-statement writes +
-transaction-guarded CAS updates. All files live under PIXEL_DATA_DIR.
+transaction-guarded CAS updates. All files live under PIXEL_DATA_DIR. The
+connection is deliberately created with check_same_thread=False: async routes
+own the connection on the event-loop thread, while worker-thread readers (the
+chief/briefing compose dispatched via anyio.to_thread, v1.8.1) need the same
+connection — thread-affinity there made every compose-time db read throw
+ProgrammingError and the honest excepts reported an empty/unavailable office.
+Writes stay serialized per the WAL/IMMEDIATE discipline above.
 """
 
 import hashlib
@@ -374,7 +380,9 @@ class Database:
         directory = os.path.dirname(self.path)
         if directory:
             os.makedirs(directory, exist_ok=True)
-        self.conn = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        self.conn = sqlite3.connect(
+            self.path, timeout=10, isolation_level=None, check_same_thread=False
+        )
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA foreign_keys=ON")
