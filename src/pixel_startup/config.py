@@ -81,5 +81,12 @@ class Settings(BaseSettings):
 
 
 def load_settings() -> Settings:
-    """Load Settings from the process environment (helper for tests + main)."""
-    return Settings(_env_file=os.environ.get("PIXEL_STARTUP_ENV_FILE", None))  # type: ignore[call-arg]
+    """Load Settings from the process environment (helper for tests + main).
+
+    PIXEL_STARTUP_ENV_FILE relocations win; otherwise Settings() reads .env.
+    NOTE: passing _env_file=None explicitly DISABLES dotenv (it is not a
+    'fall back to the model default') — that is why the local server used to
+    boot credential-free and every dashboard save answered 401.
+    """
+    env_file = os.environ.get("PIXEL_STARTUP_ENV_FILE")
+    return Settings(_env_file=env_file) if env_file else Settings()  # type: ignore[call-arg]

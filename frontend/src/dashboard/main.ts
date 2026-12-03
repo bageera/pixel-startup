@@ -441,7 +441,12 @@ async function loadBackendOps() {
             ? ` <span class="svc" title="office roster (observed)">👥 ${stateRes.employees.length} in roster</span>` : '';
         body.innerHTML = html + rest + roster;
     } catch (e) {
-        body.innerHTML = '<span class="svc" style="color:var(--warn);">● python backend (api/v1) not reachable from this origin — office/compat APIs live</span>';
+        // Honest distinction: a 401 means the backend answered but the owner
+        // session is missing — anything else is genuinely not reachable.
+        const probe = await fetch('/api/v1/auth/check').then(r => r.status).catch(() => 0);
+        body.innerHTML = probe === 401
+            ? '<span class="svc" style="color:var(--warn);">● backend up — owner login required to see it</span>'
+            : '<span class="svc" style="color:var(--warn);">● python backend (api/v1) not reachable from this origin — office/compat APIs live</span>';
     }
 }
 

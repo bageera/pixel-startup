@@ -28,6 +28,21 @@ def test_env_file_is_the_local_boot_default(
     assert Settings(_env_file=env_file).dashboard_password == "from-real-env"
 
 
+def test_load_settings_reads_dotenv_for_local_boots(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The server boots through load_settings — it must read .env (an explicit
+    _env_file=None DISABLES dotenv, which is how the local office used to boot
+    credential-free and every dashboard save answered 401)."""
+    env_file = tmp_path / ".env"
+    env_file.write_text('DASHBOARD_PASSWORD="from-envfile"\n')
+    monkeypatch.setenv("PIXEL_STARTUP_ENV_FILE", str(env_file))
+    assert load_settings().dashboard_password == "from-envfile"
+    # relocation wins; no relocation -> the model default (.env)
+    monkeypatch.setenv("DASHBOARD_PASSWORD", "from-real-env")
+    assert load_settings().dashboard_password == "from-real-env"
+
+
 def test_env_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PIXEL_API_TOKEN", "tok-abc")
     monkeypatch.setenv("PIXEL_SESSION_SECRET", "sectest")
