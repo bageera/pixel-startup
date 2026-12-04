@@ -239,9 +239,11 @@ class OfficeState:
             chans = new.get("chief_channels")
             if isinstance(chans, list):
                 # Chief of Staff communication channels; subset of the G13
-                # adapters (see ai_compat._CHANNELS); only these two survive.
+                # adapters derived from the comms.* catalog entries.
+                from pixel_startup.capabilities.catalog import comms_channels
+
                 merged["chief_channels"] = sorted(
-                    {c for c in chans if isinstance(c, str) and c in ("mattermost", "email")}
+                    {c for c in chans if isinstance(c, str) and c in comms_channels()}
                 )
             ot = new.get("office_theme")
             if isinstance(ot, str) and ot in ("garage", "subbasement", "firehouse"):

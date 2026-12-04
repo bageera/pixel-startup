@@ -37,10 +37,12 @@ class MattermostAdapter:
         token: str | None,
         allowed_channels: tuple[str, ...],
         client=None,
+        team: str = "",
     ):
         self._url = (base_url or "").rstrip("/")
         self._token = token
         self._channels = allowed_channels
+        self.team = (team or "").strip()  # reference only; sends address channels directly
         self._client = client  # injectable transport (synthetic)
         self._sent: set[tuple[str, str]] = set()  # (channel, correlation_id)
 

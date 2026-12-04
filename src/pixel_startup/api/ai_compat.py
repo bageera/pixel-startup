@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from pixel_startup.api.office_compat import office_from_app, office_write_auth
+from pixel_startup.capabilities.catalog import comms_channels
 from pixel_startup.capabilities.contacts import PLANNED_SOURCES, ContactStore
 from pixel_startup.capabilities.delegation import HARNESS_PROVIDER
 from pixel_startup.integrations.infra import InfraFailure, InfraUnavailable
@@ -219,7 +220,8 @@ def _chief_context(request: Request, harness: str) -> str:
     return "\n".join(parts)
 
 
-_CHANNELS = ("mattermost", "email")  # selectable extras; "office" chat is inherent
+# catalog-derived single source: comms.* entries; the office keeps no hardwired set
+_COMMS_CHANNELS: list[str] = comms_channels()
 
 
 def _comms_observation(request: Request) -> dict:
@@ -230,7 +232,7 @@ def _comms_observation(request: Request) -> dict:
             (adapter := providers.get("comms_" + name)) is not None
             and getattr(adapter, "configured", False)
         )
-        for name in _CHANNELS
+        for name in _COMMS_CHANNELS
     }
 
 
@@ -249,7 +251,9 @@ async def chief_channels_get(request: Request, _auth: str = Depends(office_write
     return {
         "chief_harness": str(office.startup.get("chief_harness", "") or ""),
         "office": True,  # the AI Director chat itself is always available
-        "allowed": [c for c in (office.startup.get("chief_channels") or []) if c in _CHANNELS],
+        "allowed": [
+            c for c in (office.startup.get("chief_channels") or []) if c in _COMMS_CHANNELS
+        ],
         "configured": _comms_observation(request),
     }
 
@@ -261,15 +265,16 @@ async def chief_channels_set(request: Request, _auth: str = Depends(office_write
     except ValueError:
         body = None
     raw = (body.get("allowed") if isinstance(body, dict) else None) or []
-    allowed = sorted({c for c in raw if c in _CHANNELS})  # unknowns ignored
+    allowed = sorted({c for c in raw if c in _COMMS_CHANNELS})  # unknowns ignored
     startup = _patch_startup(request, {"chief_channels": allowed})
     return {"success": True, "allowed": startup.get("chief_channels", [])}
 
 
 def _channels_note(request: Request) -> str:
     configured = _comms_observation(request)
+    providers = request.app.state.container.providers
     office = office_from_app(request)
-    allowed = [c for c in (office.startup.get("chief_channels") or []) if c in _CHANNELS]
+    allowed = [c for c in (office.startup.get("chief_channels") or []) if c in _COMMS_CHANNELS]
     lines = [
         "COMMUNICATION CHANNELS: the office chat (here) is always available.",
     ]
@@ -284,6 +289,15 @@ def _channels_note(request: Request) -> str:
                 if configured.get(ch)
                 else "selected by the owner but NOT configured (unavailable until live creds exist)"
             )
+            if ch == "mattermost" and (adapter := providers.get("comms_mattermost")) is not None:
+                team = getattr(adapter, "team", "") or ""
+                chans = list(getattr(adapter, "_channels", ()) or ())
+                detail = f" on team {team}" if team else (
+                    "; team not designated yet (the harness sets up team and channels)"
+                )
+                if chans:
+                    detail += f"; channels: {', '.join(chans)}"
+                state += detail
             lines.append(f"- {name[ch]}: {state}")
     else:
         lines.append("- no extra channels enabled: deliver everything in the office chat.")

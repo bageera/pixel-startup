@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     mattermost_url: str | None = None  # G13: internal comms (live creds BLOCKED)
     mattermost_token: str | None = None
     mattermost_channels: str = ""  # comma-separated allowlist
+    mattermost_team: str = ""  # reference only; the harness owns the team/channel creation
     # G15: read-only infra providers (live rows BLOCKED until owner configures)
     odoo_url: str | None = None
     odoo_api_key: str | None = None

@@ -323,11 +323,13 @@ def test_c5b_briefing_ai_composes_real_state_and_rides_the_registry():
 
 def test_c5b_briefing_ai_with_no_llm_configured_is_502():
     async def drive():
+        import shutil
+        import tempfile
+
         from pixel_startup.config import Settings as _S
-        import shutil, tempfile
         d = tempfile.mkdtemp(prefix="pixel-ai-brief-")
         atexit.register(shutil.rmtree, d, ignore_errors=True)
-        async with client() as probe_c:
+        async with client():
             pass  # the fixture client has litellm configured; build a bare app manually
         settings = _S(pixel_data_dir=d, dashboard_password="x", pixel_api_token="t")
         app = create_app(settings)

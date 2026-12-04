@@ -348,7 +348,9 @@ def _register_comms(container: Container, settings: Settings) -> None:
     from pixel_startup.integrations.email_read import EmailInboxAdapter
 
     channels = tuple(c.strip() for c in settings.mattermost_channels.split(",") if c.strip())
-    mattermost = MattermostAdapter(settings.mattermost_url, settings.mattermost_token, channels)
+    mattermost = MattermostAdapter(
+        settings.mattermost_url, settings.mattermost_token, channels, team=settings.mattermost_team
+    )
     email = EmailAdapter()  # transport injected when live SMTP creds exist (B3)
     inbox = EmailInboxAdapter()  # inbox reading (IMAP/SSH per email.js contract)
     for provider_id, category, handler, endpoint, caps, detail, implementation in (

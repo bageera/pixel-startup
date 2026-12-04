@@ -22,6 +22,13 @@ def _f(key: str, purpose: str, required: bool = True) -> dict[str, Any]:
     return {"key": key, "required": required, "purpose": purpose}
 
 
+def comms_channels() -> list[str]:
+    """Selectable office-routed comms channels = the catalog's comms.* entries.
+    Single source of truth: a new provider agnostically joins by adding its
+    catalog entry (+ adapter registration); this office keeps no hardwired set."""
+    return sorted(k.split(".", 1)[1] for k in PROVIDER_CATALOG if k.startswith("comms."))
+
+
 PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
     "email.imap": {
         "type": "email",
@@ -125,6 +132,24 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
         "verification": "configured probe (channels known)",
         "expected_evidence": ["probe state"],
         "known_limitations": ["notification surface; never the approval decision"],
+    },
+    "comms.email": {
+        "type": "communication",
+        "office_supported": True,
+        "office_adapter": "email",
+        "harness_executable": False,  # send transport injects when live SMTP creds exist (B3)
+        "operation_categories": ["email.compose", "email.send"],
+        "required_config": [],
+        "optional_config": [
+            _f("SMTP_HOST", "SMTP server for the send leg", required=False),
+        ],
+        "credential_refs": [{"pattern": "SMTP_", "kind": "env-name"}],
+        "auth_methods": ["password"],
+        "permission_scopes": ["email.send"],
+        "connectivity": "network reach to SMTP_HOST",
+        "verification": "compose-only until the owner approves a send",
+        "expected_evidence": ["draft row", "approval record"],
+        "known_limitations": ["external channel; sends stay approval-gated"],
     },
     "accounting.odoo": {
         "type": "accounting",
