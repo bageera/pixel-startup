@@ -1,6 +1,6 @@
 {
   "name": "pixel-startup",
-  "version": "1.8.0",
+  "version": "1.8.2",
   "description": "Python office backend; scripts below run the office/asset test suites",
   "scripts": {
     "test": "node tests/office-loop.js"

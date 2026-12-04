@@ -3,21 +3,28 @@
 All notable changes to **Pixel Startup** (formerly "Pixel Office"; the visual environment keeps that name) are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.8.2] - 2026-12-04
+
+### Added
+- **G37 — infrastructure agnosticism census + E1/E2 closures:** the census doc (`docs/g37-agnostism.md`) maps the memo's governing requirements onto the mechanisms that already satisfy them and freezes the architecture (no new configuration engine, credential manager, permissions system or secret-resolution protocol; harness-assisted proposals keep riding the G35-I/J machinery). E1: catalog `credential_refs` gain a `resolver` authority label (`env` default; `sops` for the email send leg) with `credential_resolvers()` — the office records which authority a reference names and resolves nothing itself (values stay harness-side). E2: the hermes gateway file may declare per-platform `credential_authority` slugs, riding the existing D2 resource facet into the provider lifecycle record and the compose census line (`credential authorities: …`). Office-local SOPS decryption stays a recorded SKIP decision point.
+- **CRM contact substrate:** schema v11 `contacts` table + native `/api/v1/contacts/{snapshot,search,ingest}` routes; planned sources are a registered closed set (mail/nextcloud/odoo/paperless/caldav), one ingest path, scope+primary-email dedupe identity with append-only `source_refs` merge, and an honest coverage snapshot ("pending harness designation" reads as pending, not empty). The node-era `/api/contacts` proxies stay deferred (403/503).
+- **Collapsible HUD rail:** the collapsed HUD re-renders as a compact status-dot rail (dot + short tag, tooltips carry full detail, `toggleHud` refreshes instantly via `refreshHudChips`), with three follow-up fixes shipped live (retract excludes the runtime/office chips; null `$('ui')` probe and duplicated obs row block; dots gain short tags for readability).
 
 ### Changed
-- **C6 — dashboard structural cleanup (post-release):** the node-era dual-path fetch collapses to a plain JSON fetch; the dashboard session is server truth with the `pixelAdminAuth` sessionStorage hint removed and a real sign-out (`POST /api/v1/auth/logout` expires the shared cookie); per-view wiring lands — the 22-name window bridge is deleted and every interaction dispatches through one delegated `data-act` click/change pair.
+- **Comms provider-agnosticism (owner directive):** the selectable channel set derives from the catalog's `comms.*` entries (`catalog.comms_channels()` + new `comms.email` send-leg entry) instead of a hardwired tuple — a new provider joins by adding a catalog entry and an adapter, and the allow-filter, wipe-guard, observation and channel note all follow. Mattermost gains a non-secret team reference (`MATTERMOST_TEAM=pixel`): the note reports `on team pixel` faithfully; team/channel creation on the self-hosted server and multi-channel workflow routing stay harness-side by design. The office stays functional with only the agent harness connected.
+- **Chief/truth threading:** the worker-thread compose reads now work against the shared sqlite connection (`check_same_thread=False`; writes stay serialized under the WAL/IMMEDIATE discipline), and the chief system prompt gains the wording-mirror rule — "unreachable right now" stays unavailable, never "empty"; counts are quoted as given.
+- **C6 — dashboard structural cleanup:** the node-era dual-path fetch collapses to a plain JSON fetch; the dashboard session is server truth with the `pixelAdminAuth` sessionStorage hint removed and a real sign-out (`POST /api/v1/auth/logout` expires the shared cookie); per-view wiring lands — the 22-name window bridge is deleted and every interaction dispatches through one delegated `data-act` click/change pair.
 
 ### Fixed
-- **HUD and dashboard demanded two logins:** they already share the one
-  `pixel_session` cookie (one process, one secret, one `/api/auth/login`
-  since C5b), but kiosk deployments (no `DASHBOARD_PASSWORD`) returned
-  `success` with no cookie at all, so `/api/v1/auth/check` could never
-  validate and the dashboard login-walled on every visit even after the HUD
-  "logged in". The office login now issues the real 12h session cookie in
-  kiosk mode too (when a session secret exists); no secret keeps node's
-  fail-open parity. Pinned: the issued cookie answers `/api/v1/auth/check`
-  200 AND the strict `/api/v1/ping` session guard.
+- **HUD and dashboard demanded two logins:** they share the one
+  `pixel_session` cookie, but kiosk deployments (no `DASHBOARD_PASSWORD`)
+  returned `success` with no cookie at all, so `/api/v1/auth/check` could
+  never validate and the dashboard login-walled on every visit even after
+  the HUD "logged in". The office login now issues the real 12h session
+  cookie in kiosk mode too (when a session secret exists). Pinned: the
+  issued cookie answers `/api/v1/auth/check` 200 AND the strict
+  `/api/v1/ping` session guard.
+- **The chief reported an empty office:** v1.8.1's `anyio.to_thread` compose workers hit `sqlite3.ProgrammingError` on every read (connection still thread-affine), which the honest excepts flattened into "TASK BOARD: empty"/"ROSTER: unavailable" — the model then reported a lie faithfully. Pinned by a worker-thread read through the app's own connection.
 
 ## [1.8.1] - 2026-12-03
 
