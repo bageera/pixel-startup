@@ -124,9 +124,21 @@ def _chief_context(request: Request, harness: str) -> str:
         agents = gw.get("active_agents")
         agent_note = f"; {agents} agents signed in" if isinstance(agents, int) else ""
         plat = _probe_channels_note(probe.get("platforms"))
+        # G37-E2: the credential-authority census rides as labels only — which
+        # authority resolves each platform's credentials, never values.
+        authorities = sorted(
+            {
+                label
+                for label in (probe.get("platform_credential_authorities") or {}).values()
+                if isinstance(label, str)
+            }
+        )
+        authority_note = (
+            f"; credential authorities: {', '.join(authorities)}" if authorities else ""
+        )
         state = "online" if probe.get("online") else "offline"
         harness_note = f"the {harness} work harness is {state}{agent_note}"
-        probe_summary = f"{harness_note}; listening channels: {plat}"
+        probe_summary = f"{harness_note}; listening channels: {plat}{authority_note}"
     else:
         probe_summary = f"the {harness} work harness is unreachable right now"
     parts.append(f"WORK harness ({harness}): {probe_summary}")

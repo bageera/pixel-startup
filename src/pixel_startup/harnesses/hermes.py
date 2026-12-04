@@ -159,6 +159,18 @@ class HermesHomeAdapter:
             for name, p in (gateway_file or {}).get("platforms", {}).items()
             if isinstance(p, dict) and p.get("state") == "connected"
         }
+        # G37-E2: harness may declare the CREDENTIAL AUTHORITY resolving a
+        # platform (slug: env|sops|vaultwarden|os|none). Reference label only —
+        # the slug cap and charset reject secret-shaped strings and values
+        # never ride; a changed authority later flags re-authorization (E1).
+        platform_credential_authorities = {
+            name: p["credential_authority"]
+            for name, p in (gateway_file or {}).get("platforms", {}).items()
+            if isinstance(p, dict)
+            and p.get("state") == "connected"
+            and isinstance(p.get("credential_authority"), str)
+            and re.fullmatch(r"[a-z][a-z0-9_-]{0,23}", p["credential_authority"])
+        }
         return {
             "home": str(self.home),
             "online": gateway_running or bool(live_sessions),
@@ -174,6 +186,7 @@ class HermesHomeAdapter:
             "platform_capabilities": platform_capabilities,
             "platform_mailboxes": platform_mailboxes,
             "platform_teams": platform_teams,
+            "platform_credential_authorities": platform_credential_authorities,
             "sessions": live_sessions,
             "profiles": self.profiles(),
         }

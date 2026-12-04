@@ -29,6 +29,20 @@ def comms_channels() -> list[str]:
     return sorted(k.split(".", 1)[1] for k in PROVIDER_CATALOG if k.startswith("comms."))
 
 
+def credential_resolvers(provider_id: str) -> list[str]:
+    """G37-E1: the credential-AUTHORITY labels an entry's credential_refs
+    declare (unique, sorted). Default 'env': the office never resolves values
+    itself, only records which authority a reference names — resolution stays
+    harness-side. Labels: env | harness | sops | vaultwarden | os."""
+    row = PROVIDER_CATALOG.get(provider_id) or {}
+    seen = {
+        str(ref.get("resolver") or "env")
+        for ref in row.get("credential_refs") or []
+        if isinstance(ref, dict)
+    }
+    return sorted(seen)
+
+
 PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
     "email.imap": {
         "type": "email",
@@ -44,7 +58,9 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
             _f("EMAIL_IMAP_PORT", "IMAP port", required=False),
             _f("EMAIL_IMAP_TLS", "TLS off only for local/demo boxes", required=False),
         ],
-        "credential_refs": [{"pattern": "EMAIL_PASS_", "kind": "env-name"}],
+        "credential_refs": [
+            {"pattern": "EMAIL_PASS_", "kind": "env-name", "resolver": "env"}
+        ],
         "auth_methods": ["password", "password-via-ssh"],
         "permission_scopes": ["mail.read"],
         "connectivity": "network reach to EMAIL_IMAP_HOST",
@@ -125,7 +141,9 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
             _f("MATTERMOST_TOKEN", "bot token", required=True),
         ],
         "optional_config": [_f("MATTERMOST_CHANNELS", "channel allowlist", required=False)],
-        "credential_refs": [{"pattern": "MATTERMOST_", "kind": "env-name"}],
+        "credential_refs": [
+            {"pattern": "MATTERMOST_", "kind": "env-name", "resolver": "env"},
+        ],
         "auth_methods": ["bot-token"],
         "permission_scopes": ["comms.post"],
         "connectivity": "network reach to MATTERMOST_URL",
@@ -143,7 +161,9 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
         "optional_config": [
             _f("SMTP_HOST", "SMTP server for the send leg", required=False),
         ],
-        "credential_refs": [{"pattern": "SMTP_", "kind": "env-name"}],
+        "credential_refs": [
+            {"pattern": "SMTP_", "kind": "env-name", "resolver": "sops"}
+        ],
         "auth_methods": ["password"],
         "permission_scopes": ["email.send"],
         "connectivity": "network reach to SMTP_HOST",

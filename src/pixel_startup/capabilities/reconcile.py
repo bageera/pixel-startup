@@ -438,6 +438,10 @@ def _facts_digest(entry: dict[str, Any]) -> str:
         "caps:" + json.dumps(dict(sorted((entry.get("capabilities") or {}).items()))),  # E5
         f"mailboxes:{','.join(sorted(entry.get('mailboxes') or []))}",  # F4
         f"teams:{','.join(sorted(entry.get('teams') or []))}",  # F6
+        # G37-E2: the credential authority is part of the fact set — a changed
+        # authority is a genuinely changed claim (E1 re-authorization, never
+        # a silent no-op reuse).
+        f"authority:{entry.get('credential_authority')}",
     ]
     return hashlib.sha1(json.dumps(facts).encode()).hexdigest()[:10]
 
@@ -560,9 +564,27 @@ def discover_resources(
                 "mailboxes_reported": list(entry.get("mailboxes") or []),
                 # F6: harness-reported team labels (identity labels only)
                 "teams_reported": list(entry.get("teams") or []),
+                # G37-E2: harness-declared credential-authority slug (label
+                # only). None = unclaimed (awareness never invents a resolver).
+                "credential_authority": (
+                    entry["credential_authority"]
+                    if isinstance(entry.get("credential_authority"), str)
+                    else None
+                ),
             }
             store.create(provider_id, scope="company")
             prev = store.get(provider_id)
+            # G37-E1: never silently substitute a credential authority. A
+            # previously RECORDED authority that now reads as a different
+            # claimed label flags re-authorization; unclaimed-vs-claimed never
+            # produces a verdict (unknown stays unknown, awareness only).
+            prev_authority = (
+                (prev or {}).get("dimensions", {}).get("credential_authority") if prev else None
+            )
+            new_authority = dims["credential_authority"]
+            if prev_authority and new_authority and prev_authority != new_authority:
+                dims["authority_changed"] = True
+                dims["authority_changed_from"] = prev_authority
             digest = _facts_digest(entry)
             state = derive_lifecycle({k: dims[k] for k in dimension_keys})
             dims["facts_hash"] = digest
