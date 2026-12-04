@@ -583,16 +583,39 @@ def discover_resources(
             )
             new_authority = dims["credential_authority"]
             if prev_authority and new_authority and prev_authority != new_authority:
+                # G37-E1 closure: a changed authority INVALIDATES execution
+                # eligibility for this binding until the CHO reauthorizes and
+                # verification re-runs. The lifecycle state routes to
+                # "unavailable" (legally reachable from every state, with a
+                # full recovery path) — never silently substituted. The
+                # authorization dimension is forced False for the derivation.
                 dims["authority_changed"] = True
                 dims["authority_changed_from"] = prev_authority
+                dims["authorization"] = False
+            elif prev_authority and new_authority and prev_authority == new_authority:
+                # same authority re-asserted: the flag clears explicitly so a
+                # stale True never survives the evidence merge (rotation /
+                # revalidation stays targeted — only this record refreshes).
+                dims["authority_changed"] = False
             digest = _facts_digest(entry)
             state = derive_lifecycle({k: dims[k] for k in dimension_keys})
+            if dims.get("authority_changed") is True and state != "unavailable":
+                state = "unavailable"  # legality-guarded override, see above
             dims["facts_hash"] = digest
             # D6/G35-M incremental guarantee: an UNCHANGED census reuses the
             # stored record touch-for-touch — no evidence refresh, no duplicate
             # analysis; only a genuinely changed or new claim writes (merge).
             unchanged = prev is not None and prev["dimensions"].get("facts_hash") == digest
-            if not unchanged:
+            # G37-E1 closure: an unchanged fact set normally reuses the record,
+            # but a stale authority_changed flag must still CLEAR once the same
+            # authority re-asserts (recovery/revalidation is itself evidence).
+            stale_authority_flag = (
+                unchanged
+                and prev is not None
+                and prev["dimensions"].get("authority_changed") is True
+                and dims.get("authority_changed") is False
+            )
+            if not unchanged or stale_authority_flag:
                 store.transition(provider_id, state, dimensions=dims)
             discovered.append(
                 {

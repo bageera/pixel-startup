@@ -80,6 +80,11 @@ LIFECYCLE_TRANSITIONS: dict[str, set[str]] = {
 
 _CRED_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 
+# G37-E2: harness-declared credential-authority label (slug). Short lowercase
+# slugs only — the length cap and charset reject value/secret-shaped strings,
+# so a credential VALUE can never ride the authority channel.
+_AUTHORITY_SLUG = re.compile(r"[a-z][a-z0-9_-]{0,23}")
+
 
 def _now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -295,9 +300,17 @@ def resources_facet(
             "mailboxes": sorted(mailbox_map.get(name) or []),
             # F6: harness-reported team labels (slugs; never authorization)
             "teams": sorted(team_map.get(name) or []),
-            # G37-E2: harness-declared credential-authority label (slug; never
-            # a value, never authorization). Unclaimed platforms omit the key.
-            "credential_authority": authority_map.get(name),
+            # G37-E2: harness-declared credential-authority label (slug;
+            # never a value, never authorization). Validated here at the
+            # shared chokepoint: a secret-shaped or oversized label drops to
+            # None (unclaimed) instead of riding. Explicit "none" = the
+            # harness declares no external authority — distinct from None=unclaimed.
+            "credential_authority": (
+                claimed
+                if isinstance((claimed := authority_map.get(name)), str)
+                and _AUTHORITY_SLUG.fullmatch(claimed)
+                else None
+            ),
             "office_authorization": "required",
         }
         for name in (platforms or [])

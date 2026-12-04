@@ -99,6 +99,35 @@ loop sees the census without new surfaces.
   the owner wants office-resident secrets; today resolution stays harness-side.
 - Live Vaultwarden leg (B2 blocker) — harness-side; office keeps the reference.
 
+## G37 closure (2026-12-04, E1/E2 accepted, E3 = SKIP)
+
+E1 and E2 accepted at the shipped implementation level. Office-local SOPS
+decryption remains SKIP (decision point) — no demonstrated office-owned
+responsibility requires it; revisit only when such a responsibility exists.
+
+Narrow closure verification (each pinned in `tests/test_g37_credentials.py`):
+
+1. Authority identifiers cannot carry secret values — slug validation enforces
+   at the shared facet chokepoint AND the hermes adapter (charset + ≤24 chars;
+   value-shaped labels drop to unclaimed, never stored).
+2. Changed authorities invalidate execution eligibility — the lifecycle state
+   routes to `unavailable` (legally reachable from every state; full recovery
+   walk), `authorization` reverts to required, and the flag records the
+   prior authority; recovery asserts on same-authority re-census.
+3. Rotation within one authority supports targeted revalidation — rotation
+   evidence rides the E5 capability facet; the affected record's fact set
+   refreshes while the authority label (and the org owner) stays put.
+4. Unknown vs explicitly declared absence stays distinct — `None` (unclaimed)
+   vs `"none"` (declared) are different evidence values and surface differently.
+5. Unrelated bindings byte-identical — the per-resource facts digest is
+   unchanged for providers the rotation does not touch (verified equality).
+
+Architecture freeze retained: no configuration engine, credential manager,
+permissions system or secret-resolution protocol was added. Harness-assisted
+configuration proposals continue to ride the G35-I/J proposal machinery
+(`resource_manifest` claims + `suggested_scope` proposals + D4 discovery).
+Final gate evidence: pytest 414/0, ruff/pyright 0, npm PASSED 0.
+
 ## Extended, not parallel
 
 Everything here extends: catalog (`credential_refs` resolver tags),
