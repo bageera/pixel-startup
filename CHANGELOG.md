@@ -3,6 +3,11 @@
 All notable changes to **Pixel Startup** (formerly "Pixel Office"; the visual environment keeps that name) are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Palace-backed memory search (G11 live):** the ChromaDB adapter now speaks the palace's actual Chroma v1.0.0 v2 REST — tenant-scoped paths, `include` without `ids`, and client-side query embeddings via `CHROMA_EMBED_URL` (Ollama `/api/embed` with `/v1/embeddings` fallback; palace collections have no server-side embedding function). Office consumption lands at owner-authed `GET /api/v1/memory/search` (scope=company|household required; default collection `CHROMA_MEMORY_COLLECTION=botmarley` — the Hermes groomer cron keeps it fresh). Scope isolation is unchanged and now actually exercised: server-side `where {"scope": …}` + client-side guard drop cross-scope rows (the groomer stamps `scope=company` on every entry; backfill via `--backfill-scope`). Verified live locally: chromadb row qualified+connected, real scoped hits with provenance.
+
 ## [1.8.2] - 2026-12-04
 
 ### Added

@@ -31,6 +31,9 @@ from pixel_startup.api import (
     office_state,
 )
 from pixel_startup.api import environment as environment_api
+from pixel_startup.api import (
+    memory as memory_api,  # G11 palace search consumer
+)
 from pixel_startup.config import Settings, load_settings
 from pixel_startup.integrations.email_read import EmailInboxAdapter
 from pixel_startup.log import logger, setup_logging
@@ -258,7 +261,11 @@ def _register_memory(container: Container, settings: Settings) -> None:
     from pixel_startup.integrations.chromadb import ChromaMemoryProvider
 
     provider = ChromaMemoryProvider(
-        settings.chroma_url, settings.chroma_api_token, timeout=settings.chroma_timeout_seconds
+        settings.chroma_url,
+        settings.chroma_api_token,
+        timeout=settings.chroma_timeout_seconds,
+        embed_url=settings.chroma_embed_url,
+        embed_model=settings.chroma_embed_model,
     )
     container.registry.register(
         ProviderRegistration(
@@ -574,6 +581,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(chief.router)  # G23 BEFORE the gateway catch-all: native wins
     app.include_router(ai_compat.router)  # AI Director chat/status: BEFORE the catch-all
     app.include_router(office_layout.router)  # G33 Office of Requirement
+    app.include_router(memory_api.router)  # G11: scoped palace memory search
     app.include_router(email_compat.router)  # email INBOX reading (comms_email_read)
     from pixel_startup.api import onboard as onboard_api  # G34-F: CHO move-in view
     from pixel_startup.capabilities import bootstrap as g35b_api  # G35-B
@@ -634,6 +642,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if candidate.is_file():  # office art owns the names; hashed vite bundles ride dist
                 return FileResponse(candidate)
         raise HTTPException(status_code=404, detail="not found")
+
     # G36-C5b: the node tier is retired — no catch-all, no upstream. Unknown
     # paths fall through to the not-found handler (plain error envelope).
 

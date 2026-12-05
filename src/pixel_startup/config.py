@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     chroma_url: str | None = None  # G11: institutional memory endpoint
     chroma_api_token: str | None = None
     chroma_timeout_seconds: float = 5.0
+    # G11 memory-palace wiring: the office searches the Hermes-groomed palace
+    # collection; palace queries embed client-side via Ollama (/api/embed).
+    chroma_memory_collection: str = "botmarley"
+    chroma_embed_url: str | None = None
+    chroma_embed_model: str = "nomic-embed-text"
     minio_endpoint: str | None = None  # G12: object storage (host[:port])
     minio_bucket: str = "pixel-artifacts"
     minio_access_key: str | None = None
