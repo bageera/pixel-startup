@@ -29,4 +29,11 @@ func Bare(route *routing.Router, _ *config.Config) {
 	route.Get("/api/v1/office/state", pixelapi.OfficeState)
 	route.Get("/api/v1/tasks/reconcile-candidates", pixelapi.ReconcileCandidates)
 	route.Post("/api/v1/office/onboard", pixelapi.Onboard)
+	// GO-2 route family (docs/GO-2.md R12-R13): delegation + executor + federation
+	route.Get("/api/v1/delegate/{task_id}/plan", pixelapi.DelegationPlan)
+	route.Post("/api/v1/delegate/{task_id}/review", pixelapi.DelegationReview)
+	route.Get("/api/v1/delegate/{task_id}/result", pixelapi.DelegationResult)
+	route.Post("/api/v1/federation/events", pixelapi.FederationEvents)
+	route.Get("/api/v1/federation/manifest", pixelapi.FederationManifest)
+	route.Post("/api/v1/capabilities/execute", pixelapi.ExecuteCapability)
 }

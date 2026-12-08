@@ -299,7 +299,10 @@ func TestConcurrencyContracts(t *testing.T) {
 	for r := range results {
 		if r.err == nil {
 			ok++
-		} else if r.err.Error() == "stale transition raced for cas" {
+		} else if r.err.Error() == "stale transition raced for cas" ||
+			// loser raced AFTER the winner's commit: v1's get-then-CAS reports
+			// the observed (new) status instead — an equally correct refusal
+			r.err.Error() == "illegal transition authorized -> authorized" {
 			stale++
 		} else {
 			t.Fatalf("unexpected transition error: %v", r.err)

@@ -46,6 +46,10 @@ func IsStorageError(err error) bool {
 	return ok
 }
 
+// NewStorageError builds a StorageError from outside the package
+// (executor _finish's "execution record missing" guard lives there).
+func NewStorageError(msg string) *Error { return &Error{msg: msg} }
+
 // migrations verbatim from db.py MIGRATIONS (1..11).
 var migrations = map[int][]string{
 	1: {
