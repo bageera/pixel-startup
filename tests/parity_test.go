@@ -41,6 +41,7 @@ func frameworkApp(t *testing.T) http.Handler {
 	t.Setenv("APP_ENV", "testing")
 	t.Setenv("APP_DEBUG", "false")
 	t.Setenv("DATABASE_URL", "sqlite::memory:")
+	t.Setenv("PIXEL_DATA_DIR", filepath.Join(t.TempDir(), "data")) // org db (GO-1)
 	app, err := laravel.New(bootstrap.Options())
 	if err != nil {
 		t.Fatalf("laravel.New: %v", err)
@@ -219,6 +220,7 @@ func battery(t *testing.T, h http.Handler) {
 	})
 
 	t.Run("password login roundtrip, wrong password, no secret 503", func(t *testing.T) {
+		pixelauth.DefaultLoginGuard.Reset() // per-subtest clean slate (guard is shared across stacks)
 		t.Setenv("PIXEL_SESSION_SECRET", "sectest")
 		t.Setenv("DASHBOARD_PASSWORD", "sekrit")
 		expect(t, do(t, h, "POST", "/api/auth/login", nil, map[string]any{"password": "nope"}), 401,

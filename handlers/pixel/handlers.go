@@ -72,7 +72,13 @@ func AuthLogin(r *web.Request) *web.Response {
 		}
 		return web.JSON(map[string]any{"success": true}) // no secret => nothing to sign (v1 parity)
 	}
+	clientIP := pixelauth.ClientHost(r.RemoteAddr)
+	if pixelauth.DefaultLoginGuard.Limited(clientIP, pixelauth.Now()) {
+		// 5-strike window locks even a good password (test_office_compat.py:100)
+		return web.JSON(map[string]any{"success": false, "error": "too many attempts, retry later"}).WithStatus(429)
+	}
 	if body.Password != "" && s.HasSecret() && body.Password == s.DashboardPassword {
+		pixelauth.DefaultLoginGuard.Clear(clientIP) // success pops the counter (before the secret check, v1 order)
 		value := pixelauth.CreateSessionCookie(s.SessionSecret, pixelauth.SessionTTL, pixelauth.Now())
 		return web.JSON(map[string]any{"success": true}).
 			WithHeader("Set-Cookie", sessionSetCookie(value, int(pixelauth.SessionTTL.Seconds())))
@@ -81,5 +87,6 @@ func AuthLogin(r *web.Request) *web.Response {
 		// fail closed: no secret => a cookie could never verify later
 		return web.JSON(map[string]any{"success": false, "error": "session secret not configured"}).WithStatus(503)
 	}
+	pixelauth.DefaultLoginGuard.RegisterFailure(clientIP, pixelauth.Now())
 	return web.JSON(map[string]any{"success": false}).WithStatus(401)
 }

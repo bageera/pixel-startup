@@ -103,16 +103,22 @@ func controlAuthLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"success": true}, "")
 		return
 	}
+	clientIP := ClientHost(r.RemoteAddr)
+	if DefaultLoginGuard.Limited(clientIP, Now()) {
+		writeJSON(w, 429, map[string]any{"success": false, "error": "too many attempts, retry later"}, "")
+		return
+	}
 	if body.Password != "" && s.HasSecret() && body.Password == s.DashboardPassword {
+		DefaultLoginGuard.Clear(clientIP)
 		value := CreateSessionCookie(s.SessionSecret, SessionTTL, Now())
 		writeJSON(w, 200, map[string]any{"success": true}, SetCookieHeader(value, int(SessionTTL.Seconds())))
 		return
 	}
 	if body.Password != "" && !s.HasSecret() {
-		// fail closed: no secret => a cookie could never verify later
 		writeJSON(w, 503, map[string]any{"success": false, "error": "session secret not configured"}, "")
 		return
 	}
+	DefaultLoginGuard.RegisterFailure(clientIP, Now())
 	writeJSON(w, 401, map[string]any{"success": false}, "")
 }
 

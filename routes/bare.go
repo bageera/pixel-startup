@@ -21,4 +21,12 @@ func Bare(route *routing.Router, _ *config.Config) {
 	route.Post("/api/v1/auth/logout", pixelapi.AuthLogout)
 	route.Post("/api/auth/login", pixelapi.AuthLogin)
 	route.Get("/favicon.ico", pixelapi.NotFound) // node parity: explicit 404 envelope (main.py:629)
+	// GO-1 route family (docs/GO-1.md R15-R19) — depends only on the
+	// registered persistence families (employees/bindings/tasks/approvals/
+	// audit/settings + later-gate tables read via migration-port schema).
+	route.Get("/api/v1/org/readiness", pixelapi.OrgReadiness)
+	route.Post("/api/v1/org/bootstrap", pixelapi.OrgBootstrap)
+	route.Get("/api/v1/office/state", pixelapi.OfficeState)
+	route.Get("/api/v1/tasks/reconcile-candidates", pixelapi.ReconcileCandidates)
+	route.Post("/api/v1/office/onboard", pixelapi.Onboard)
 }
