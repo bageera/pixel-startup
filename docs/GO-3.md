@@ -131,6 +131,7 @@ states pin; R8→golden green; R9→live socket probe; R10→recorded above.
 
 ## Verdict: GO-3 CLOSES — GO
 
+Execution commit: cf7b3eb (pinned post-hoc per ledger discipline).
 Next executable action: register GO-4 (GraphStore + graph routes,
 store.py:553-811 + api/graph.py 7 routes, census §2), with /api/v1/scene
 read — /api/v1/org/discover stays GO-5 as registered.
