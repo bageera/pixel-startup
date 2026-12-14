@@ -96,6 +96,7 @@ R8→golden; R9→live socket; R10→above.
 
 ## Verdict: GO-4 CLOSES — GO
 
+Execution commit: 1f4f73d (pinned post-hoc per ledger discipline).
 Next executable action: register GO-5 (negotiation engine: ProviderLifecycle
 Store + negotiate + harness-manifest probing + /api/v1/org/discover +
 ownership helpers + negotiation routes + "/" dist statics + readyz boot
