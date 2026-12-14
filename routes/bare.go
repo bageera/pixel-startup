@@ -36,4 +36,8 @@ func Bare(route *routing.Router, _ *config.Config) {
 	route.Post("/api/v1/federation/events", pixelapi.FederationEvents)
 	route.Get("/api/v1/federation/manifest", pixelapi.FederationManifest)
 	route.Post("/api/v1/capabilities/execute", pixelapi.ExecuteCapability)
+	// GO-3 route family (docs/GO-3.md R1-R3): reconcile engine
+	route.Get("/api/v1/org/queue", pixelapi.OrgQueue)
+	route.Get("/api/v1/org/work-life", pixelapi.OrgWorkLife)
+	route.Post("/api/v1/tasks/{task_id}/reconcile", pixelapi.TaskReconcile)
 }

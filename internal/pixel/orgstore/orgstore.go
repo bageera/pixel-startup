@@ -20,8 +20,11 @@ import (
 )
 
 // Now is the v1 _now(): UTC, millisecond-zero ISO-8601 (db.py:364-365).
+// v1's strftime pattern forces literal ".000" — the golden battery
+// (tests/reconcile_test.go) caught the first honest drift here: ".000" in a
+// Go time layout formats ACTUAL milliseconds, so the zero is appended.
 func Now() string {
-	return time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	return time.Now().UTC().Format("2006-01-02T15:04:05") + ".000Z"
 }
 
 // ShortHash is the v1 short_hash: "<prefix><sha256[:12]>" (db.py:368-370).

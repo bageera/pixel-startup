@@ -30,6 +30,13 @@ func makeTaskID(correlationID, target, objective string) string {
 
 func planRequestID(taskID string) string { return fmt.Sprintf("request.plan.%s", digest8(taskID)) }
 
+// TaskAudit exposes the delegation audit channel (delegation._audit) to the
+// reconcile flow, which uses the same helper in v1 (reconcile.py imports
+// _audit from delegation).
+func TaskAudit(audit *orgstore.AuditStore, taskID, detail, outcome string) {
+	delegationAudit(audit, taskID, detail, outcome)
+}
+
 func delegationAudit(audit *orgstore.AuditStore, taskID, detail, outcome string) {
 	if outcome == "" {
 		outcome = "info"
