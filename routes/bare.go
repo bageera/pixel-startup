@@ -40,4 +40,12 @@ func Bare(route *routing.Router, _ *config.Config) {
 	route.Get("/api/v1/org/queue", pixelapi.OrgQueue)
 	route.Get("/api/v1/org/work-life", pixelapi.OrgWorkLife)
 	route.Post("/api/v1/tasks/{task_id}/reconcile", pixelapi.TaskReconcile)
+	// GO-4 route family (docs/GO-4.md R6): graph + scene
+	route.Get("/api/v1/graph", pixelapi.GraphSnapshot)
+	route.Get("/api/v1/graph/impact", pixelapi.GraphImpact)
+	route.Get("/api/v1/scene", pixelapi.Scene)
+	route.Post("/api/v1/graph/nodes", pixelapi.CreateGraphNode)
+	route.Patch("/api/v1/graph/nodes/{node_id}", pixelapi.PatchGraphNode)
+	route.Post("/api/v1/graph/edges", pixelapi.CreateGraphEdge)
+	route.Delete("/api/v1/graph/edges/{edge_id}", pixelapi.DeleteGraphEdge)
 }
