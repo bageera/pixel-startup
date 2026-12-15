@@ -449,6 +449,20 @@ func (d *DB) Query(query string, args ...any) ([]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return drainRows(rows)
+}
+
+// TxQuery decodes rows from an open transaction with the same dict semantics
+// (R1/GO-9: atomic check+write sequences read their gate inside the txn).
+func TxQuery(tx *sql.Tx, query string, args ...any) ([]map[string]any, error) {
+	rows, err := tx.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return drainRows(rows)
+}
+
+func drainRows(rows *sql.Rows) ([]map[string]any, error) {
 	defer rows.Close()
 	cols, err := rows.Columns()
 	if err != nil {

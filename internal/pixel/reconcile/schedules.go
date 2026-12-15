@@ -10,6 +10,8 @@ package reconcile
 import (
 	"encoding/json"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +26,45 @@ var RequiredFields = []string{
 	"freshness_policy", "inference_budget", "concurrency_allowed",
 	"retry_limit", "missed_run_policy", "max_backlog", "notification_policy",
 	"expected_evidence",
+}
+
+// intervalMinutes validates the interval per the GO-9 P1 mandate: missing,
+// zero, negative, fractional and non-numeric values are an explicit refusal —
+// never a panic (python would ZeroDivisionError on 0) and never a silently
+// altered schedule.
+func intervalMinutes(v any) (int, string) {
+	if v == nil {
+		return 0, "interval_minutes: required to be a positive integer"
+	}
+	switch t := v.(type) {
+	case int:
+		if t <= 0 {
+			return 0, "interval_minutes: must be a positive integer"
+		}
+		return t, ""
+	case int64:
+		if t <= 0 {
+			return 0, "interval_minutes: must be a positive integer"
+		}
+		return int(t), ""
+	case float64:
+		// JSON numbers decode as float64; 60.0 is legal, 60.5 is fractional
+		if t <= 0 {
+			return 0, "interval_minutes: must be a positive integer"
+		}
+		if t != math.Trunc(t) {
+			return 0, "interval_minutes: fractional intervals are invalid"
+		}
+		return int(t), ""
+	case string:
+		n, err := strconv.Atoi(strings.TrimSpace(t))
+		if err != nil || n <= 0 {
+			return 0, "interval_minutes: invalid numeric value"
+		}
+		return n, ""
+	default:
+		return 0, "interval_minutes: invalid type"
+	}
 }
 
 // Bucket is _bucket (schedules.py:41-42).
@@ -70,10 +111,13 @@ func CreateResponsibility(db *orgstore.DB, spec map[string]any, nowMS int64) map
 		return map[string]any{"created": false,
 			"reason": "standing authorization does not resolve (no task, no schedule)"}
 	}
+	interval, badInterval := intervalMinutes(spec["interval_minutes"])
+	if badInterval != "" {
+		return map[string]any{"created": false, "reason": badInterval}
+	}
 	name := asStr(spec["name"])
 	objective := asStr(spec["objective"])
 	sid := "sched." + orgstore.ShortHash(name+"|"+scope+"|"+objective, "")
-	interval := int(toInt(spec["interval_minutes"]))
 	anchor := nowMS
 	if anchor == 0 {
 		anchor = nowMs()
@@ -115,6 +159,12 @@ func toInt(v any) int64 {
 	switch t := v.(type) {
 	case int64:
 		return t
+	case int:
+		// go-native integers (test literals, computed ints) — the GO-9 P1
+		// divide-by-zero: 60 arrived as int and decoded as 0
+		return int64(t)
+	case int32:
+		return int64(t)
 	case float64:
 		return int64(t)
 	case bool:
@@ -243,7 +293,14 @@ func Tick(db *orgstore.DB, nowMS int64) map[string]any {
 			skipped = append(skipped, map[string]any{"schedule_id": sid, "reason": "standing authorization missing"})
 			continue
 		}
-		interval := int(toInt(resp["interval_minutes"]))
+		interval, badInterval := intervalMinutes(resp["interval_minutes"])
+		if badInterval != "" {
+			// a persisted corrupt interval is skipped with an honest reason,
+			// never a scheduler-wide panic
+			skipped = append(skipped, map[string]any{
+				"schedule_id": sid, "reason": badInterval})
+			continue
+		}
 		currentBucket := current / int64(interval*60_000)
 		maxBacklog := toInt(resp["max_backlog"])
 		if maxBacklog == 0 { // python: resp.get("max_backlog") or 1
