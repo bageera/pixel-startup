@@ -288,3 +288,29 @@ executions, k8s apply, image push) remains BLOCKED by mandate, not by code.
    when the CHO dashboard consumes them; sections degrade honestly today.
 3. Non-financial classification kinds — port with the triage consumer.
 4. route_projection — port with the graph UI that reads it.
+
+## 16. GO-9 close — corrected dispositions (2026-12-15)
+
+GO-9 completed the four registered missing ports and re-qualified the three
+already-ported capability families this section had listed as UNPORTED from
+census §14. Corrections to §14 (this section is the disposition authority;
+§14 rows above are retained as historical evidence):
+
+| Capability | §14 row said | Corrected disposition | Evidence |
+|---|---|---|---|
+| Delegation planning/dispatch (delegation.py 686 L) | UNPORTED planning/dispatch layer | **ALREADY PORTED at GO-2/GO-8** (`capexec/delegation.go`: MakePlanFlow, dispatch, result verification, stale reconciliation) — qualified against the v1 planning contract without new features | delegation gates green (this cycle + GO-2 battery) |
+| Recurring responsibilities (schedules.py Tick/Create) | PASS (unchanged) | PASS + interval-validity hardening (GO-9 P1: numeric vocabulary + explicit refusals; v1 crashes on zero interval) | TestScheduleIntervals |
+| Configuration proposals (proposals.py stage machinery) | PARTIAL | PASS for the dispositioned scope (stage machinery; the g35b bootstrap API family remains out, unchanged verdict from §14) | reconcile gates |
+| Classification models (classification.py) | UNPORTED | **PORTED (GO-9 R2)** — policy-curated restricted/irrelevant, recorded ownership, ambiguous-CHO, corrections with evidence, idempotent rows | TestClassificationParity |
+| Context resolution (context.py, 489 L) | UNPORTED | **PORTED (GO-9 R4)** — bounded requests, _verify_auth_refs, office/openclaw route gates, G10 cache (revocation invalidates), persist_resolution idempotent | TestContextResolutionParity |
+| Analysis reuse + invalidation (analysis.py) | UNPORTED | **PORTED (GO-9 R3)** — stable analysis identity (contract h1), revision-based reuse/stale, scoped invalidation, zero-analysis daily report, bounded residual work (model_authorized:false) | TestAnalysisReuseInvalidation |
+| Organizational focus K4 | UNPORTED (depended on analysis views) | Inputs now exist (daily report is zero-analysis; findings reusable); K4's CHO view remains UNWIRED — unchanged UI verdict, new data surface available | DailyReport evidence |
+| route_projection (reconcile 40 L) | UNPORTED (graph UI consumer) | **PORTED (GO-9 R5)** as the negotiation projection (route_projection v1, negotiation.py:687-796) — E3 deterministic, repeat-safe, zero persist; still no graph UI consumer (UI work out of scope) | TestRouteProjectionParity |
+
+New in GO-9 beyond §14: atomic budget RESERVATION layer (dispatch/settle/
+cancel/reconcile with uncertain-execution liability, GO-9 R1) answering the
+P0 budget-race correction; bidirectional DB compatibility with the explicit
+statement that v1 has NO reservation enforcement (rehearsal preconditions
+govern); rehearsal pack docs/rehearsal-go.md. Economic measurements (R9)
+recorded in docs/GO-9.md. Promotion remains HOLD; v1.8.x is the sole
+operational authority until rehearsal evidence review.
