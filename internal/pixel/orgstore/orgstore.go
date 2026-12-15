@@ -343,7 +343,10 @@ func buildDSN(path string) string {
 	if path == "" {
 		path = ":memory:"
 	}
-	q := "foreign_keys(1)&busy_timeout(5000)&journal_mode(wal)&_txlock=immediate&_dqs=0&_time_format=sqlite&_timezone=UTC"
+	// _pragma= is the only modernc DSN form that executes pragmas; bare
+	// `busy_timeout(5000)` params are silently ignored (GO-8 finding — the
+	// GO-0 "5s busy timeout" was applied nowhere until this fix).
+	q := "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(wal)&_txlock=immediate&_dqs=0&_time_format=sqlite&_timezone=UTC"
 	if strings.Contains(path, "?") {
 		return path + "&" + q
 	}

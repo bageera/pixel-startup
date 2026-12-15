@@ -87,4 +87,7 @@ func Bare(route *routing.Router, _ *config.Config) {
 	// GO-7 route family (docs/GO-7.md): health/services + memory palace
 	route.Get("/api/v1/health/services", pixelapi.HealthServices)
 	route.Get("/api/v1/memory/search", pixelapi.MemorySearch)
+	// GO-8 route family (docs/GO-8.md R6): the office focus surface
+	route.Get("/api/v1/org/focus", pixelapi.OrgFocus)
+	route.Post("/api/v1/org/focus/{item_id}/accept", pixelapi.OrgFocusAccept)
 }
