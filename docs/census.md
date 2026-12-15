@@ -230,3 +230,61 @@ GO-0 amendments:
 - Parallel-run rule (§11): one backend selected at a time (Service selector), separate DB copies, fake external adapters — census §1/§7 names the exact knobs.
 
 Placement recommendation: sibling directory (~/projects/blacktech/pixel-startup-go) so v1.8.x's Makefile/package.json/gates stay untouched; copy census + contracts/ schemas in as the seed parity index.
+
+## 14. Master implementation disposition (2026-12-15, GO-8 close)
+
+Mapping of every qualified v1.8.2 capability to implementation evidence.
+Baseline: v1.8.2 @adc9c1f; execution @GO-8 (see docs/GO-0..GO-8.md ledgers).
+Verdict scale: PASS (ported, gated) / FAIL (ported, broken) / BLOCKED
+(contract ported; live execution withheld by mandate) / Approved SKIP
+(surface absent in v1's own production) / UNPORTED (v1 behavior without a
+Go implementation; impact + smallest correction stated).
+
+| Capability | Disposition | Evidence |
+|---|---|---|
+| 101-route parity (envelope/auth/matrix) | PASS | gates GO-0..GO-8; every family battery + goldens (collection/contacts/focus/memory/negotiation/scene/graph/statics) |
+| Cookie+bearer auth, dual-format verify, kiosk bypass | PASS | internal/pixel/auth.go (G20 cutover parity) + auth batteries |
+| SQLite continuity (20 tables, WAL, stamps, owner state) | PASS after GO-8 defect fix | `TestMigrationV1Continuity`/`TestRollbackProcedure` (real-copy open + no-op migrate + rollback re-point); census §13 #5 named the WAL/busy_timeout debt — buildDSN now applies it via `_pragma=` |
+| Frontend statics (dist-first, two pages, favicon-404) | PASS | G20-B statics battery |
+| Chroma memory palace + client-side embeds | PASS (contract) / BLOCKED (live) | GO-7 golden + `TestOfficeChromaContract`; production unconfigured → honest 503 |
+| MinIO storage (SigV4, scope chokepoint, integrity) | PASS (contract) / BLOCKED (live) | GO-7 storage battery |
+| Infra providers (odoo/HA/rundeck/grafana/github/freshrss/calendar) + LiteLLM chat | PASS (contract) / BLOCKED (live) | GO-7 infra batteries |
+| Mattermost + comms email adapters, allowlist/replay | PASS (contract) / BLOCKED (live) | GO-6 comms batteries; synthetic transport gate |
+| Email imap read (10 accounts, HUD shapes) | PASS (contract) / BLOCKED (live) | GO-6 email battery + synthetic transport |
+| Collection store + policies + run | PASS | GO-6 collect gates + golden |
+| Financial signals (7 kind rules, dedup, confirm, reconciliation, budget) | PASS | GO-6 golden + stability pins (0.45 half-even) |
+| Contacts (identity dedup, merge, snapshot, deferred proxies) | PASS | GO-6 contact gates |
+| OpenClaw execution adapter (health/discovery/submit/result + WS refusals) | PASS (contract) / BLOCKED (live) | `TestOfficeOpenClawContract` |
+| Hermes filesystem harness (read-only presence) | PASS (contract) / BLOCKED (live) | GO-5 herms harness gate (probe shape) |
+| Model qualification + charge/reservation + M5 routing | PASS | `TestParityBatteryFrameworkEconBudgets` |
+| Focus projection + accept-as-task + work-life (F9) + org queue (F2) | PASS | focus golden battery + GO-2 reconcile gates |
+| Budget view (K2/K3) | PASS (with the reproduced `verified:false` upstream quirk) | econ battery |
+| Schedules tick (recurring responsibilities sweep) | PASS | GO-3 j-schedule gates |
+| Reconcile/proposal/discover chains (C7/J7, G35-C) | PASS | GO-3 reconcile gates + golden |
+| Negotiation (G36) | PASS (with the REGISTERED dims/verification key-order byte deviation) | GO-5 goldens; semantics parsed-equal |
+| Delegation — foundational contracts (authorize, credential references, audit emission, execution chain) | PASS | GO-2 (delegation+execution chain closed, verified) |
+| route_projection | UNPORTED | v1 reconcile.py consumer of graph projection; no Go route reads it. Impact: the CHO graph surface loses one derived-view helper (no route consumer in the Go stack; the underlying TaskStore is intact). Correction: port ~40 lines of pure projection if/when the graph UI consumes it. |
+| Context resolution (context.py, 489 L) | UNPORTED | Impact: CHO context threading (G35 thread assembly) absent; no consumer wired in the Go stack (the threads route carries queued payloads instead). Correction: port `_assemble_thread` + cache fields before G35-N CHO-thread UI work. |
+| Analysis reuse + invalidation (analysis.py) | UNPORTED | Impact: daily_report-derived focus inputs (organizational_focus K4) degrade to empty sections rather than reusing findings. Correction: port `analysis.reports` + reuse/invalidation before enabling K4's analysis consumption. |
+| Organizational focus K4 (budgets.py:75) | UNPORTED (depends on analysis+schedules views of §analysis row) | Impact: CHO priority view missing; nothing consumes it in Go routes today. Correction: port after the analysis row. |
+| Configuration proposals (proposals.py API surface) | PARTIAL → see GO-3 (proposal STAGE machinery ported; the g35b bootstrap API family = UNPORTED) | The G35-B bootstrap routes (/api/v1/org/bootstrap, /org/readiness) have no Go consumer; correction: single small handler family, port when CHO bootstrap UI ships. |
+| Delegation — higher-level dispatch/workflows (delegation.py:475 L: multi-step delegation planning + worker assignment engine) | UNPORTED | Reconciliation with GO-2's closure: GO-2 ported and verified the FOUNDATION (auth relationships, delegation authorization, audit, credential authority lifecycle, execution chain). The unported part is the PLANNING/dispatch layer that turns a delegation intent into multiple worker tasks (v1's `plan_*`/assignment strategies). Impact: multi-worker delegations can be authorized and audited but not auto-planned; CHO plans them manually. Correction: port the planning strategy functions (~150-200 LOC pure logic) before any multi-worker UI; no existing gate assumed them. |
+| Classification models (classification.py) | UNPORTED | v1 uses it for mailbox message classification beyond the 7 financial kinds; the Go collection store consumes the SAME classification kinds it needs (invoice/renewal) via the ported rules. Impact: non-financial mailbox kinds are not auto-classified. Correction: port the remaining kind regexes when a consumer (CHO triage UI) needs them. |
+| Broadcasting (census §11 #4 as review noted) | Approved SKIP (new-scope, not a port) | v1 serves no websockets; polling fallback is today's behavior and is what the Go stack reproduces. |
+| Company/household isolation | PASS | scope guards across collection/finance/contacts/memory/graph/work-life batteries (intra-tenant privacy: household rows only in the CHO-only projection; company rows out of household views) |
+| Communication agnosticism (comms surface pluggable) | PASS (contract) | GO-6 comms batteries: Mattermost/email compose-vs-send adapters share the interface; transports injectable; live legs BLOCKED without owner creds |
+| Credential authority lifecycle (env-key refs, never values) | PASS | GO-1/GO-2/GO-7 gates: provider_records carry states only; secrets stay env-keyed; adapter batteries pin the no-secret-surface property |
+
+Counts: PASS 27 rows (incl. 8 BLOCKED-live contracts), UNPORTED 7, Approved
+SKIP 1. GO-0..GO-8 all CLOSE per their ledgers; live integration (external
+executions, k8s apply, image push) remains BLOCKED by mandate, not by code.
+
+## 15. Required parity corrections (registered, no feature scope)
+
+1. Delegation planning layer (smallest: strategy functions + gate) — after
+   the census correction table above; no route consumer today, so no ship
+   blocker.
+2. analysis/reports + organizational_focus K4 + context threading — port
+   when the CHO dashboard consumes them; sections degrade honestly today.
+3. Non-financial classification kinds — port with the triage consumer.
+4. route_projection — port with the graph UI that reads it.

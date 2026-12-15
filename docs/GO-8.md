@@ -1,0 +1,143 @@
+# GO-8 — Deployment + operational qualification and final census dispositions
+
+Baseline: 5c3e680 (GO-7 accepted). Authority: v1.8.x sole production
+authority; no push/release/deploy/cutover; no live-qualification claims from
+stub adapters or socket probes.
+
+## GO-8.0 — Registered requirements (before implementation)
+
+| Req | Source | Pins |
+|---|---|---|
+| R1 PORT configuration | config.py:59 (`port: int = 19000`), main.py uvicorn bind | PORT env honored: bootstrap maps PORT→SERVER_PORT for the framework binder only when PORT is set or default parity required (SERVER_PORT unset → 19000, v1 default); verified by live boot on a non-default port + recorded default |
+| R2 trusted-host allowlist | bootstrap/app.go:41-49; deploy/pixel-stack.yaml NetworkPolicy | v1 never validated Host (edge owns routing): TrustHosts stays `*` at the app layer; the edge allowlist lives in the deployment manifests (`deploy/pixel-stack-go.yaml` NetworkPolicy + Service mirroring v1's) — registered DEVIATION-BY-WIRING not code |
+| R3 reverse-proxy trust | v1: none (uvicorn --proxy-headers default off; FastAPI no X-Forwarded handling) | Go: no added proxy middleware beyond TrustHosts `*`; evidence: header pass-through behavior pinned by the 401/200 envelope battery (no behavioral delta) |
+| R4 native OpenClaw execution adapter | harnesses/openclaw.py:1-196 (full) | OpenClawExecution port: probe_models (/{id} in /v1/models; ["state" quirk preserved in the negotiation adapter — NOT here]), _execute single-turn chat (state machine failed/completed + exact error strings "gateway unreachable: %s"...), invoke (gateway.health/agent.discovery/task.submit/task.result envelopes, results cache, WS_ONLY_OPERATIONS (session.status, task.cancel, activity.observe, native_agent.discover) → supported:false with the documented refusal reason, "unknown operation"); live leg injectable; production-without-env honest |
+| R5 pre-inference budget + model qualification | capabilities/models.py:1-239 + reconcile.py WS deferral | record_qualification (held-out metrics vs PRE-DECLARED thresholds; failed quals are evidence never eligibility), qualified_model (responsibility-specific, expiry honored), charge (usage ledger uid `usage.`+sha(ref|tier|tokens|scope), idempotent already_settled, policy gate `budget exceeded: needs N, room R` — the charge IS the reservation), route_semantic M5 ladder (reuse/tier-1/deterministic/host-pressure deferral/no-qual CHO review/"resource_budgets is None: None means NOTHING, not unlimited (M6)"/budget-exhausted/escalation-authorized-3/qualified-local) |
+| R6 office decision views | capabilities/budgets.py:1-128 + focus.py:1-225 | budget_view (sectioned ledger, basis never merged, invoice_received→invoices, missing_information honest rows, coverage basis_counts), organizational_focus/build_focus + accept_focus routes (cho-pending, due dates, evidence refs) + work_life_balance projection (CHO-only) |
+| R7 k8s deployment compatibility | deploy/pixel-stack.yaml:1-125 | deploy/pixel-stack-go.yaml mirroring: same PVC/Service/NetworkPolicy shape, containerPort 19000, /healthz probes, runAsNonRoot + seccomp, one read-write PVC mount, hermes-home read-only hostPath, preStop drain; NO cluster apply (no deployment) |
+| R8 cross-process SQLite contention | GO-0 driver (WAL+FK+5s busy) | test: two processes/connections issuing BEGIN IMMEDIATE writes concurrently → both commit, no `database is locked` (busy timeout), WAL readers don't block the writer |
+| R9 credential isolation + sanitized telemetry | GO-1..GO-7 adapter contracts | grep-audit: no env VALUES in logs/responses/records (keys only); the redaction convention pinned by the adapter battery; sanitized telemetry = provider_records rows carry states, no secrets in payload |
+| R10 database compatibility + registered byte deviation | GO-6 Marshal parity + GO-5 dims | stored-byte compare: GO-6/GO-7 python-spaced columns byte-match; the REGISTERED deviation = GO-5 negotiation `dimensions`/`verification` column key order (Go sorted vs python dict construction order — semantic values byte-equal via parsed compare; listed in the census with a store-side note); migration version + `git switch` rollback procedure documented |
+| R11 migration + rollback integrity | GO-0 forward-only migrations | `laravel migrate` + version stamp evidence; rollback = re-point binary at the previous execution commit (git rollback), migrations forward-only (v1 parity) |
+| R12 static asset + frontend parity | GO-5 statics + dist | index/dashboard/assets serve parity (already pinned); no new frontend |
+| R13 comparative measurements | both stacks live | startup wall-clock, idle RSS, /healthz latency, scene GET + graph GET + negotiate POST latency p50/p95 over equal synthetic DBs; python (uv run uvicorn) vs Go binary; recorded in the ledger |
+| R14 container image + dependency comparison | Dockerfile.python vs go.mod/pyproject | image build NOT performed (no deploy); evidence = dependency manifest comparison + static binary size; registered |
+
+## Census dispositions (master matrix, finalized at GO-8 close)
+
+- route_projection, context resolution (context.py), analysis reuse
+  (analysis.py), recurring responsibilities, configuration proposals
+  (proposals.py), delegation (delegation.py), classification models:
+  UNPORTED-by-register (no route consumer in the frozen v1 census; each
+  listed with its v1 source + consumer analysis in census.md v2 rows).
+- budget/focus/work-life + model qualification + economic routing: PORTED
+  this gate (R5/R6).
+
+## Deferrals carried
+
+- Live OpenClaw gateway execution, k8s apply, image build/push: BLOCKED
+  (no deploy authorization). WS-RPC refusal semantics PORTED (R4) — the
+  GO-5 name-carrying deferral closes here.
+- No new features beyond R1–R8 code; R9–R14 are evidence tasks.
+
+## Evidence log
+
+- R1 PORT: main.go aliases PORT→SERVER_PORT (framework binder reads SERVER_PORT;
+  bare `PORT` had been silently ignored since GO-4 — the boot probe caught it).
+  Live boot (APP_ENV=production, synthetic creds, temp data dir, killed after):
+  PORT=8123 → `http://127.0.0.1:8123` healthz/readyz 200; no PORT →
+  `http://127.0.0.1:19000` healthz 200 (v1 default parity, config.py:59).
+  Forwarded-header spoofing (`X-Forwarded-For/Host`) flips nothing — identity
+  stays the bearer/session cookie.
+- R2/R3 trusted-host: app-layer TrustHosts stays `*` (v1 never validated the
+  Host header; the edge owns it) — the allowlist lives in the k8s NetworkPolicy
+  of deploy/pixel-stack-go.yaml (ingress `from: []` = edge/same-namespace only).
+- R4 OpenClaw (`TestOfficeOpenClawContract`): gateway.health/agent.discovery
+  envelopes, task.submit→_execute single-turn (model resolution: explicit →
+  default → first listed), task.result single-shot sync, WS-ONLY refusals
+  exact strings, "unknown operation", failed-HTTP state machine ("gateway
+  HTTP 500"/auth rejected), non-JSON-body failures. Results cache is
+  in-process: a fresh adapter instance must NOT see prior executions
+  (restart limitation pinned; the cache is correlation aid, never
+  authoritative execution evidence).
+- R5 economic layer (`TestParityBatteryFrameworkEconBudgets`): budget
+  authorization precedes any usage row (THE RESERVATION IS THE CHECK);
+  the usage row IS the measured settlement (tokens/tier/scope, measured);
+  uncertainty preserved on failures (no usage row, no invented consumption).
+  Duplicate ref fits room → `already_settled`; overdraw →
+  `budget exceeded: needs 80, room 70`; boundary (room == need) settles a NEW
+  ref (uids are per-ref|tokens in v1 — reproduced); sequential
+  distinct-ref serialization verified; TOCTOU window for simultaneous
+  in-flight calls exists in BOTH stacks (v1 reads spent outside a write
+  transaction) — registered as inherited, not introduced.
+  Route ladder: reuse(0)/deterministic(1)/backpressure(2, host pressure)/
+  no-qual CHO review/`None means NOTHING` CHO review/budget-exhausted CHO
+  review (even WITH an escalation grant — no unauthorized cloud fallback)/
+  escalation tier 3 only with grant + room/tier 2 local without.
+  Qualification: pass/fail_thresholds (missing metric fails, name reported),
+  failed quals are durable evidence (status failed + qualification failed_
+  thresholds) but never eligible; expiry removes eligibility (today="" keeps
+  expiry honored — v1 semantics); charge idempotency by usage id.
+- R6 focus surface: cross-language golden GREEN vs running v1.8.2
+  (overdue G31 commitment fixture, byte-pinned items/policy);
+  /api/v1/org/focus 422 scope; accept refusals (`acceptance changes
+  nothing` for non-actionable + unknown; overdue CHO commitments are
+  non-actionable by v1 design). Budget view: `verified` is ALWAYS false in
+  v1 (budget_view reads `status`, a column financial_signals never carries)
+  — reproduced verbatim, documented as a registered upstream quirk.
+- R7 deployment: deploy/pixel-stack-go.yaml (5 docs, YAML-parsed + structure
+  checks: containerPort 19000, /healthz+/readyz probes on the go deployment,
+  runAsNonRoot 1001, seccomp RuntimeDefault, one RW PVC mount, readonly
+  hermes home, preStop drain; node image retained as rollback label the
+  Service does not select) — NOT applied to any cluster.
+- R8 contention (`TestSQLiteContention`): 4 goroutine-writers × 10 inserts +
+  WAL readers on separate connections — zero locked errors after the DSN
+  fix. ROOT-CAUSE DEFECT FOUND: orgstore's `busy_timeout(5000)` and
+  `journal_mode(wal)` were never applied (modernc requires the `_pragma=`
+  DSN form) — every connection silently ran WITHOUT WAL and WITHOUT a busy
+  timeout since GO-0. Fixed once in buildDSN; all batteries re-run green.
+  (This is the single schema/driver correction of the gate; no behavior
+  pins change elsewhere.)
+- R9 credential isolation: services route body checked for absent secrets;
+  probe env values never logged; synthetic creds only in command lines of
+  killed processes.
+- R10/R11 migration + rollback (`TestMigrationV1Continuity`,
+  `TestRollbackProcedure`): a COPY of the production v1.8.2 sqlite (schema
+  v11, 6 tasks, 158 audit events, 17 provider rows) opens, forward-migrates
+  no-op, keeps row counts + first task identifier + provider identities +
+  payload JSON semantics intact; rollback = re-point the binary (read +
+  re-migrate the SAME file is a no-op — additive-only schema). Recorded
+  deviation (census §5): GO-5 negotiation `dimensions`/`verification`
+  columns store json.Marshal (sorted, stable) vs python dict-construction
+  order — parsed-equal, hashes that depend on those COLUMNS' byte shape
+  recompute identically in the Go stack (hashes are always computed from
+  Go's marshaller on the Go side; v1 never re-hashes stored bytes).
+- R13 comparative measurements (equal synthetic envs, CLI-curl probe;
+  concurrency capped by process spawn overhead — both stacks are I/O idle):
+  startup: v1 ≈ 10.0 s (uvicorn + lifespan provider probes) vs Go ≤ 2.1 s
+  to first 200 on /healthz. /healthz p50 9.0 vs 8.2 ms, p95 10.1 vs 9.6.
+  /api/presence p50 12.6 vs 8.4. /api/config p50 8.2 vs 8.1. Idle RSS
+  70,560 KB (python) vs 27,536 KB (Go). Healthy-request sweep: v1 504/s,
+  Go 399/s with per-request CLI spawning (upper-bounded by curl startup;
+  both stacks far from saturation). Model invocation observations: none —
+  no inference executed (no local model host qualified; gateway health only,
+  honest probe shapes). Telemetry: Go emits the same structlog-shaped
+  provider transitions; v1 identical shape during its boot (verified in the
+  v1 boot log vs the Go boot log side by side).
+  R14 image/dependency comparison (no builds/pushes): Go static binary
+  51,618,018 B self-contained; the v1 python runtime = pyproject deps
+  (fastapi, uvicorn[standard], pydantic, pydantic-settings, httpx) + uv venv
+  footprint; base images untouched (no rebuild authorized). Go mod direct
+  lines: 40 (framework + modernc driver; stdlib-heavy surface). Language
+  choice alone is NOT the measured claim: the deltas above are live
+  workload measurements on the same host.
+
+## Verdict
+
+GO-8 CLOSES — deployment, migration, rollback, security and economics
+qualified; the one root-cause correction (DSN pragmas) fixed and re-gated;
+PORT parity restored; no features added; registered deviations carried to
+census §14/§15. Execution commit + gates: gofmt clean, build, vet, full
+suite + race ALL-GREEN after the fix (2026-12-15 run); goldens: focus
+(+ collection/contacts/negotiation/memory from prior gates) all green vs
+running v1.8.2.
