@@ -127,7 +127,8 @@ recorded)
 
 ## Verdict: GO-5 CLOSES — GO
 
-Next executable action: register GO-6 (collection + financial + contacts + 
+Execution commit: ce440ed (pinned post-hoc per ledger discipline).
+Next executable action: register GO-6 (collection + financial + contacts +
 email/comms adapters: CollectionStore check-increment policies over
 collection_records/financial_signals, contact identity (no duplicate
 contacts), api/comms.py + api/collection.py + api/contacts.py routes,
