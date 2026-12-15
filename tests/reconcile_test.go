@@ -595,7 +595,10 @@ func compareGolden(want, got any) error {
 
 // volatileKeys are wall-clock fields compared for PRESENCE, not value — the
 // two implementations run seconds apart (fixture-scrub rule).
-var volatileKeys = map[string]bool{"created_at": true, "updated_at": true}
+var volatileKeys = map[string]bool{
+	"created_at": true, "updated_at": true, "checked_at": true,
+	"gap_seen_at": true, "decision_seen_at": true,
+}
 
 func comparePath(want, got any, path string) error {
 	switch w := want.(type) {

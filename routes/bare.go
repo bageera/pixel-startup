@@ -48,4 +48,13 @@ func Bare(route *routing.Router, _ *config.Config) {
 	route.Patch("/api/v1/graph/nodes/{node_id}", pixelapi.PatchGraphNode)
 	route.Post("/api/v1/graph/edges", pixelapi.CreateGraphEdge)
 	route.Delete("/api/v1/graph/edges/{edge_id}", pixelapi.DeleteGraphEdge)
+	// GO-5 route family (docs/GO-5.md R7-R9): negotiation + discovery + statics
+	route.Get("/api/v1/federation/harness-manifests", pixelapi.FederationHarnessManifests)
+	route.Post("/api/v1/federation/negotiate", pixelapi.FederationNegotiate)
+	route.Get("/api/v1/providers", pixelapi.ProviderLifecycle)
+	route.Post("/api/v1/org/discover", pixelapi.OrgDiscover)
+	route.Get("/", pixelapi.StaticIndex)
+	route.Get("/index.html", pixelapi.StaticIndexByName)
+	route.Get("/dashboard.html", pixelapi.StaticDashboard)
+	route.Get("/assets/{rest}", pixelapi.StaticAssets)
 }
