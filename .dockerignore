@@ -1,0 +1,10 @@
+node_modules
+.git
+data
+*.sqlite3
+*.sqlite3-*
+tests
+docs
+*.test
+storage/framework/air*
+.env*
