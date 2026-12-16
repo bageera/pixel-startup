@@ -5,8 +5,7 @@ name: python-image
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    tags: ["v1.*"]   # main is the Go v2.0 tree now; v1 backend images publish only on v1.* tags
 
 permissions:
   contents: read
