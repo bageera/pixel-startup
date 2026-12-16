@@ -93,7 +93,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: backend-go
-          image: ghcr.io/bageera/pixel-startup-backend-go:latest   # built locally; NOT pushed (no deploy authorization)
+          image: ghcr.io/bageera/pixel-startup-go@sha256:bc7ea9f4b62dc38b5a0dae18233f390e43a770837d2f976b89e579013ef8aa23   # 2.0.0-rc.1 (source 279620a; also tagged commit-279620a)
           ports: [{ containerPort: 19000 }]   # GO-8 R1: PORT env parity, default 19000
           env:
             - name: PORT
