@@ -1,0 +1,37 @@
+# G19: Python production container (uv, uvicorn, non-root)
+FROM python:3.12-slim AS builder
+WORKDIR /app
+RUN pip install --no-cache-dir "uv>=0.5"
+COPY pyproject.toml uv.lock* ./
+COPY src/pixel_startup ./src/pixel_startup
+COPY index.html dashboard.html ./
+COPY assets ./assets
+RUN uv sync --frozen --no-dev --compile-bytecode 2>/dev/null || uv sync --no-dev
+
+# G36-C5: UI is built from frontend/ (vite + typescript modules); dist ships
+FROM node:22-slim AS ui
+WORKDIR /app/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.12-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-client && rm -rf /var/lib/apt/lists/*
+RUN useradd -r -u 1001 pixel && mkdir -p /app/data && chown -R pixel:pixel /app
+COPY --from=builder /app/.venv /app/.venv
+COPY --from=builder /app/src /app/src
+COPY --from=builder /app/index.html /app/index.html
+COPY --from=builder /app/dashboard.html /app/dashboard.html
+COPY --from=builder /app/assets /app/assets
+COPY --from=ui /app/frontend/dist /app/frontend/dist
+COPY pyproject.toml ./
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
+USER pixel
+EXPOSE 19000
+# ponytail: shared-host box (mail JVM + minio next door) starves the probe's
+# cold start (~5s wall); 10s keeps the probe honest without masking real death.
+HEALTHCHECK --interval=15s --timeout=10s --retries=3 --start-period=20s \
+  CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:19000/healthz',timeout=2)"
+CMD ["uvicorn", "pixel_startup.main:app", "--host", "0.0.0.0", "--port", "19000"]
