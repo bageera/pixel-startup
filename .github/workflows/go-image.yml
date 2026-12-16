@@ -1,0 +1,91 @@
+name: go-image
+# Gate + scan + push the Go office image to GHCR on every main push and v* tag.
+# Same contract as the v1 python-image workflow: tests are the push gate, trivy
+# (fixable HIGH/CRITICAL + secrets) is the second gate — image does not reach
+# the registry until the scan passes. No latest tag: the deployment pins digests.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: go-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Go gate
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/bageera/pixel-startup-go
+          # main -> commit-<sha> (immutable source ref); a v2.0.0-rc.1 tag -> 2.0.0-rc.1
+          tags: |
+            type=sha,prefix=commit-
+            type=semver,pattern={{version}}
+
+      - name: Build (no push yet)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan ref (first tag)
+        id: scanref
+        run: echo "ref=$(echo "${{ steps.meta.outputs.tags }}" | head -n1 | xargs)" >> "$GITHUB_OUTPUT"
+
+      - name: Trivy scan (gate)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.scanref.outputs.ref }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          scanners: vuln,secret
+
+      - name: Push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - run: echo "pushed ${{ steps.meta.outputs.tags }}"

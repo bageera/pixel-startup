@@ -1,34 +1,44 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Pixel Startup — Go
 
-## About Laravel
+Go port of the Pixel Startup office (v2.0 line), built on
+[Laravel for Go](https://laravel.com/go/docs) with an Inertia + React +
+TypeScript frontend. Ports the v1.8.x Python office 1:1 — organizational
+store, budgets, delegation, negotiation, schedules, classification, context,
+analysis and route projection — with verified backwards-compatible SQLite.
 
-Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Status
 
-- [Simple, fast routing engine](https://laravel.com/go/docs/routing).
-- Expressive [request validation](https://laravel.com/go/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/go/docs/session) and [cache](https://laravel.com/go/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/go/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/go/docs/migrations).
-- [Robust background job processing](https://laravel.com/go/docs/queues).
-- [Concurrent task management](https://laravel.com/go/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/go/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/go/docs/broadcasting).
-- Modern full-stack frontend integration with [Inertia](https://laravel.com/go/docs/inertia).
+- GO-0…GO-9 closed; implementation baseline `d7bacd2`; packaging DEP-1
+  → `ghcr.io/bageera/pixel-startup-go:2.0.0-rc.1`.
+- Ledger: `docs/GO-*.md`; census + dispositions: `docs/census.md`;
+  packaging/rollback: `docs/DEP-1.md`, `docs/rehearsal-go.md`.
+- Rollback authority: the v1.8.2 Python deployment (`../pixel-startup`).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Layout
 
-## Learning Laravel
+- `main.go`, `bootstrap/` — app options, drivers, migrations registration.
+- `routes/`, `handlers/`, `internal/pixel/` — API surface (`/api/v1/*`,
+  `/healthz`, `/readyz`) and the office engine (orgstore, office economics,
+  reconcile, negotiation, organalysis, orgcontext).
+- `resources/`, `public/` — Inertia pages and built assets; `frontend/dist`
+  + `assets/` carry the vendored v1 office UI.
+- `tests/` — feature, parity, reservation and bidirectional-compat batteries.
 
-Laravel for Go has extensive and thorough [documentation](https://laravel.com/go/docs), making it a breeze to get started with the framework. If you're new to Laravel for Go, start with the [installation guide](https://laravel.com/go/docs/installation).
+## Commands
 
-## Code of Conduct
+- Test: `env -u PYTHONPATH go test ./tests/ -count=1` (race: add `-race`).
+- Vet / format: `go vet ./...`, `gofmt -w .`
+- Frontend: `npm run ci` / `npm run build` / `npm run types:check`.
+- Run: `go run .` — port 19000 (`PORT` / `SERVER_HOST` to override); data in
+  `PIXEL_DATA_DIR` (default `./data/pixel_startup.sqlite3`, migrates on boot).
+- Container: `docker build --platform linux/amd64 -t office .` (multi-stage
+  `Dockerfile`, non-root, `/app/data`, `/healthz`, `/readyz`).
+- CI: `.github/workflows/go-image.yml` — gofmt/vet/test gate → trivy gate →
+  push to GHCR (tags `commit-<sha>` and semver for `v*`; never `latest`).
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Env
 
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-Laravel for Go is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+`APP_ENV`, `PORT`, `SERVER_HOST`, `SESSION_DRIVER=cookie`,
+`PIXEL_API_TOKEN`, `DASHBOARD_PASSWORD`, `PIXEL_SESSION_SECRET`,
+`PIXEL_DATA_DIR`, `HERMES_HOME` — real values via secret / deployment env
+(`deploy/pixel-stack-go.yaml`, secret `pixel-secrets`).

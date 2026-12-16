@@ -5,6 +5,23 @@ user-visible changes only, [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### DEP-1 — packaging and controlled deployment to 2.0.0-rc.1 (docs/DEP-1.md)
+
+- **Production image ships** (multi-stage Dockerfile, amd64, non-root 1001,
+  ca-certs, vendored v1 office UI so `/`, both pages and `/assets/*` serve;
+  org store self-migrates on first open; framework SIGTERM grace).
+- **Published**: `ghcr.io/bageera/pixel-startup-go:2.0.0-rc.1 @
+  sha256:bc7ea9f4b62dc38b5a0dae18233f390e43a770837d2f976b89e579013ef8aa23`
+  (source ref `commit-279620a`); no latest tag, v1.8.2 images untouched, no
+  GitHub release.
+- **Qualified in isolation**: probes/auth/PORT override/persistence/SIGTERM
+  all pass; zero inference consumed while idle; trivy clean at the binary
+  level (3 HIGH base-package CVEs remain, unfixed upstream — refresh at rc.2).
+- **CI** (`.github/workflows/go-image.yml`): gofmt/vet/tests gate, then trivy
+  gate, then GHCR push — tests are still the push gate.
+- Cluster-side cutover (DEP-1E–1H) blocked on kube-environment access;
+  rollout/rollback runbook: `docs/rehearsal-go.md`.
+
 ### GO-9 — continuation and closure (docs/GO-9.md)
 
 - **Four missing capability ports land:** `classification` (policy-curated
