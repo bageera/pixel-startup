@@ -38,7 +38,7 @@ Baseline gate commands (re-state per gate, never assume carry-forward):
 `go test ./tests -run 'TestNegotiationGoldenPython'` (cross-language guard)
 → `go test ./...`.
 
-## EOL-1A — Account discovery — status: NOT RUN
+## EOL-1A — Account discovery — status: PASS (implementation qualification)
 
 Criteria (each closes with a battery row):
 
@@ -203,3 +203,34 @@ recorded separately in the ledger, never implied by 1H).
 
 (appended per gate at execution time — fields: files, commands, expected vs
 observed, counts, commit ids, known limitations)
+
+### EOL-1A — evidence — commit 18e153e
+
+- Files: internal/pixel/negotiation/mailbox_identity.go (new),
+  negotiation.go (additive harness manifest keys, 2 sites), adapters.go
+  (additive platform_mailbox_labels probe key), tests/eol1_test.go (new).
+- Commands: `go build ./...` PASS; `go vet ./...` PASS; `gofmt -w .` clean
+  (`gofmt -l` empty); `go test ./tests -run TestEOL1A` 5/5 PASS;
+  `TestNegotiationGoldenPython` PASS (0.68s — cross-language golden green
+  WITH the additive keys live, the additive-contract proof);
+  `TestParityBatteryFrameworkNegotiationRoutes` PASS; full `go test ./...`
+  green (no failing package; suite exit clean).
+- Expected vs observed: all six 1A criteria as registered. Two
+  corrections DURING the gate (logged per honesty rules): (1) test-side
+  pointer-method receiver fix + raw-map range fix (compile, not contract);
+  (2) label-dedupe expectation — the RAW label probe keeps duplicate
+  labels, dedupe is the FACET's identity contract (test expectation fixed
+  to assert both layers); no product-code correction was needed.
+- Known limitations (named, honest):
+  - 1A-c3 ceiling: identity is label-derived (slugified) until a harness
+    reports a native mailbox id; map-shaped entries (declared id) already
+    take precedence when present; a gateway contract upgrade is the
+    rename-stability path.
+  - Non-hermes harnesses without the platform_* vocabulary render honest
+    `[]` (OpenClaw today); no hermes-specific branch exists outside the
+    probe adapter (mandate invariant 0.1).
+  - LIVE harness qualification pending: real gateway_state.json mailbox
+    reports from an actual Hermes gateway are not yet exercised (this gate
+    is implementation qualification only — synthetic fixtures).
+- Census/env effect: zero — census §3 surfaces unchanged; new facet key is
+  additive to the manifest contract, no route/env/schema changes.
