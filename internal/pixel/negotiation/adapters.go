@@ -327,6 +327,9 @@ func (h *HermesHomeAdapter) Probe() map[string]any {
 	instances := map[string]any{}
 	caps := map[string]any{}
 	mailboxes := map[string]any{}
+	// EOL-1A: raw display labels, ADDITIVE to the slug-filtered list above
+	// (which stays byte-identical for v1 parity).
+	mailboxLabels := map[string]any{}
 	teams := map[string]any{}
 	authorities := map[string]any{}
 	plats, _ := gatewayFile["platforms"].(map[string]any)
@@ -360,13 +363,35 @@ func (h *HermesHomeAdapter) Probe() map[string]any {
 			caps[name] = valid
 		}
 		mboxes := []any{}
+		labels := []any{}
 		for _, m := range asList(p["mailboxes"]) {
 			if s, ok := m.(string); ok && slugRe.MatchString(s) {
 				mboxes = append(mboxes, s)
 			}
+			// EOL-1A: display labels keep the raw report (bounded,
+			// control-char scrubbed); identity derivation is the facet's
+			// concern, never the probe's.
+			if s, ok := m.(string); ok {
+				trimmed := strings.TrimSpace(s)
+				if trimmed == "" || len(trimmed) > 254 {
+					continue
+				}
+				control := false
+				for _, c := range trimmed {
+					if c < 0x20 || c == 0x7f {
+						control = true
+						break
+					}
+				}
+				if !control {
+					labels = append(labels, trimmed)
+				}
+			}
 		}
 		sort.Slice(mboxes, func(i, j int) bool { return fmt.Sprint(mboxes[i]) < fmt.Sprint(mboxes[j]) })
 		mailboxes[name] = mboxes
+		sort.Slice(labels, func(i, j int) bool { return fmt.Sprint(labels[i]) < fmt.Sprint(labels[j]) })
+		mailboxLabels[name] = labels
 		teamList := []any{}
 		for _, t := range asList(p["teams"]) {
 			if s, ok := t.(string); ok && slugRe.MatchString(s) {
@@ -406,6 +431,7 @@ func (h *HermesHomeAdapter) Probe() map[string]any {
 		"platform_instances":              instances,
 		"platform_capabilities":           caps,
 		"platform_mailboxes":              mailboxes,
+		"platform_mailbox_labels":         mailboxLabels, // EOL-1A additive
 		"platform_teams":                  teams,
 		"platform_credential_authorities": authorities,
 		"sessions":                        liveSessions,

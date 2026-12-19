@@ -509,6 +509,9 @@ func OpenclawManifest(adapter OpenClawAdapter) map[string]any {
 		"verification_support": "gateway health probe + single-turn echo",
 		"discovery_status":     "not_reported",
 		"resources":            []any{},
+		// EOL-1A: additive facet; no mailbox vocabulary on this probe yet —
+		// honest emptiness until a gateway reports the platform_* vocabulary.
+		"mailboxes": []any{},
 		"evidence_and_freshness": map[string]any{
 			"probe":     map[string]any{"state": probe["state"], "error": probe["error"]},
 			"freshness": "probed at negotiation time",
@@ -568,6 +571,9 @@ func HermesManifest(adapter HermesAdapter) map[string]any {
 		manifest["discovery_status"] = "unavailable"
 		manifest["resources"] = []any{}
 	}
+	// EOL-1A (docs/EOL-1.md): additive per-mailbox identity facet — consumes
+	// nothing golden'd (Negotiate/DiscoverResources read resources entries).
+	manifest["mailboxes"] = MailboxIdentities("hermes", probe)
 	if revision := NonsecretRevision(probe["config_revision"]); revision != nil {
 		manifest["config_revision"] = revision
 	}
