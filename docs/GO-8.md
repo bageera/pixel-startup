@@ -325,8 +325,7 @@ rides rows whose handler HAS .probe — never health()).
   ladder; non-200 → candidate + observed null), TestInfraCandidateParity
   (odoo with a LIVE /health stays candidate — no probe method), 
   TestEmailRowParity (17-row shape incl. the email row candidate/cfg-false/
-  obs-null + provider_records mattermost caps DeepEqual), TestServicesGolden-
-  + Python (full /api/v1/health/services body vs live v1.8.2 15-row DeepEqual;
+  obs-null + provider_records mattermost caps DeepEqual),  TestServicesGoldenPython (full /api/v1/health/services body vs live v1.8.2 15-row DeepEqual;
   boot from a .env-free cwd with scrub keys REMOVED — the freshrss row
   caught empty-string envs reading configured in v1; the two store rows are
   excluded as the registered swap deviation; the additive
