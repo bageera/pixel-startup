@@ -90,4 +90,7 @@ func Bare(route *routing.Router, _ *config.Config) {
 	// GO-8 route family (docs/GO-8.md R6): the office focus surface
 	route.Get("/api/v1/org/focus", pixelapi.OrgFocus)
 	route.Post("/api/v1/org/focus/{item_id}/accept", pixelapi.OrgFocusAccept)
+	// EOL-1F route family (docs/EOL-1.md): CHO triage of mail proposals
+	route.Get("/api/v1/mail/proposals", pixelapi.MailProposals)
+	route.Post("/api/v1/mail/proposals/{task_id}/decision", pixelapi.MailProposalDecision)
 }

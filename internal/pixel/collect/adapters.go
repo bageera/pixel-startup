@@ -50,6 +50,19 @@ type EmailInboxAdapter struct {
 	// qualification (the python _imap_runner/_ssh_runner seam). nil = no
 	// external execution (honest offline/not-configured behavior).
 	Transport func(script string, envVars map[string]string) string
+	// EOL-1C (snapshot.go): harness-native mailbox collection, identity-keyed
+	// ("mbx.<platform>.<slug>" — never display labels).
+	MailboxSources      map[string]MailboxSource
+	FreshnessSeconds    int
+	MaxSnapshotBytes    int64
+	MaxSnapshotMessages int
+	// MailboxAuthorized (EOL-1D) revalidates ownership/authorization per
+	// content leg; the owning authority (reconcile) is injected to keep
+	// collect cycle-free. nil with sources registered ⇒ content refused
+	// (fail-closed: no authorization mechanism is not "everyone passes").
+	MailboxAuthorized func(identity string, snapshotScope string) bool
+	// Now injects the clock for snapshot freshness comparisons.
+	Now func() string
 }
 
 // ProviderID is provider_id.
@@ -74,6 +87,17 @@ func (a *EmailInboxAdapter) Accounts() []map[string]any {
 
 // AccountMeta is _account(): credential PRESENCE only, never values.
 func (a *EmailInboxAdapter) AccountMeta(accountID string) map[string]any {
+	if src, ok := a.snapshotSource(accountID); ok {
+		// EOL-1B: presence only — the harness owns credential resolution;
+		// no password values cross this boundary.
+		state := "missing"
+		if _, _, uerr := a.readSnapshot(src, accountID); uerr == nil {
+			state = "collected"
+		}
+		return map[string]any{"id": accountID, "address": accountID, "password": "",
+			"category": "harness", "source": "snapshot",
+			"harness": src.Harness, "snapshot": state}
+	}
 	for _, acc := range accounts {
 		if acc.id != accountID || strings.Contains(accountID, ".") {
 			continue
@@ -96,10 +120,12 @@ func (a *EmailInboxAdapter) AccountMeta(accountID string) map[string]any {
 	return nil
 }
 
-// Configured is the honest transport ladder: direct IMAP or the SSH leg.
+// Configured is the honest transport ladder: direct IMAP or the SSH leg, plus
+// the EOL-1C harness snapshot path (registered sources = a collection path).
 func (a *EmailInboxAdapter) Configured() bool {
 	return envOr("EMAIL_IMAP_HOST") != "" ||
-		(envOr("MAIL2_HOST") != "" && envOr("MAIL2_USER") != "" && envOr("SSH_KEY_PATH") != "")
+		(envOr("MAIL2_HOST") != "" && envOr("MAIL2_USER") != "" && envOr("SSH_KEY_PATH") != "") ||
+		len(a.MailboxSources) > 0
 }
 
 // Probe is probe(): online only with host+owner creds and a live connection.
@@ -135,6 +161,9 @@ func (a *EmailInboxAdapter) Invoke(operation string, payload map[string]any) map
 }
 
 func (a *EmailInboxAdapter) check(accountID string, limit int) map[string]any {
+	if _, ok := a.snapshotSource(accountID); ok {
+		return a.snapshotList(accountID, limit) // EOL-1C leg
+	}
 	acc := a.AccountMeta(accountID)
 	if acc == nil {
 		return map[string]any{"supported": true, "kind": "email.check",
@@ -164,6 +193,9 @@ func (a *EmailInboxAdapter) check(accountID string, limit int) map[string]any {
 
 // Read is the email.read leg (one message body by IMAP id; never marks seen).
 func (a *EmailInboxAdapter) Read(accountID, messageID string) map[string]any {
+	if _, ok := a.snapshotSource(accountID); ok {
+		return a.snapshotRead(accountID, messageID) // EOL-1C leg
+	}
 	acc := a.AccountMeta(accountID)
 	if acc == nil {
 		return map[string]any{"supported": true, "kind": "email.read",

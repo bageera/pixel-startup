@@ -60,9 +60,17 @@ func ValidatePolicy(db *orgstore.DB, payload map[string]any, inbox EmailInbox) (
 	if meta == nil && inbox != nil {
 		return nil, newFail("unknown account %q", account)
 	}
-	// "configured" = credential reference present + transport; presence only
+	// "configured" = credential reference present + transport; presence only.
+	// EOL-1C/1D additive branch: harness-native mailboxes qualify by
+	// validated snapshot evidence + recorded mailbox authorization (never
+	// env keys); the legacy gate below stays byte-identical.
 	if inbox == nil || !inbox.Configured() || asString(meta["password"]) == "" {
-		return nil, newFail("account credentials not present; verify before collection")
+		if ok, herr := HarnessPolicyCheck(inbox, account, scope); !ok || herr != nil {
+			if herr != nil {
+				return nil, herr
+			}
+			return nil, newFail("account credentials not present; verify before collection")
+		}
 	}
 	maxRecords := intOr(payload["max_records"], 25)
 	if maxRecords < 1 || maxRecords > 50 {

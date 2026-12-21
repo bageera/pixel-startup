@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"app/internal/pixel/organalysis"
 	"app/internal/pixel/orgstore"
 
 	web "go.laravel.com/web"
@@ -127,6 +128,9 @@ func BuildFocus(db *orgstore.DB, scope, today string) map[string]any {
 				asString(c["id"]), "dated", 1.0, false))
 		}
 	}
+	// EOL-1F: mail-derived proposals ride the SAME attention ranking —
+	// additive; zero items when no proposals exist (all pins untouched)
+	items = append(items, organalysis.MailFocusItems(db)...)
 	rank := map[string]int{"cho_decision": 0, "missing_prereq": 1, "vendor_dependency": 2}
 	sortBy(items, func(a, b map[string]any) bool {
 		ra, rb := rank[a["bucket"].(string)], rank[b["bucket"].(string)]
@@ -181,7 +185,18 @@ func OrgFocusAccept(r *web.Request) *web.Response {
 			break
 		}
 	}
-	if item == nil || item["actionable"] != true {
+	if item == nil {
+		return web.JSON(map[string]any{"error": "unknown or non-actionable suggestion; acceptance changes nothing"}).WithStatus(400)
+	}
+	// EOL-1F additive branch: mail proposals decide IN PLACE (the proposal
+	// task already exists; acceptance authorizes IT, it never mints a twin).
+	// v1 focus items never carry type mail_proposal, so the v1 path is
+	// byte-unchanged.
+	if asString(item["type"]) == "mail_proposal" {
+		out, status := decideMailProposal(co(), r, asString(item["source_ref"]))
+		return web.JSON(out).WithStatus(status)
+	}
+	if item["actionable"] != true {
 		return web.JSON(map[string]any{"error": "unknown or non-actionable suggestion; acceptance changes nothing"}).WithStatus(400)
 	}
 	sum := md5.Sum([]byte(itemID))

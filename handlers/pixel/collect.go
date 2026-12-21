@@ -15,6 +15,7 @@ import (
 	pixelauth "app/internal/pixel"
 	"app/internal/pixel/collect"
 	"app/internal/pixel/orgstore"
+	"app/internal/pixel/reconcile"
 
 	web "go.laravel.com/web"
 )
@@ -22,8 +23,27 @@ import (
 func co() *orgstore.DB { return orgDB() }
 
 // collectionInbox resolves the comms_email_read provider (nil = honest 503s
-// downstream, exactly the v1 unregistered behavior).
-func collectionInbox() collect.EmailInbox { return &collect.EmailInboxAdapter{} }
+// downstream, exactly the v1 unregistered behavior). EOL-1C/1D: harness-
+// native snapshot sources ride the adapter, and mailbox content revalidates
+// the recorded ownership decision per leg — discovery never authorizes.
+func collectionInbox() collect.EmailInbox {
+	return &collect.EmailInboxAdapter{
+		MailboxSources:    collect.HarnessMailSources(),
+		MailboxAuthorized: officeMailboxAuthorized(co()),
+	}
+}
+
+// officeMailboxAuthorized reconciles ownership: the recorded
+// ownership.<identity> decision must exist AND match the snapshot's declared
+// scope; an empty declared scope authorizes nothing.
+func officeMailboxAuthorized(db *orgstore.DB) func(string, string) bool {
+	return func(identity, snapshotScope string) bool {
+		if snapshotScope == "" {
+			return false
+		}
+		return reconcile.OwnershipCurrent(db, identity) == snapshotScope
+	}
+}
 
 // ---- G34-G collection ----
 
@@ -543,8 +563,19 @@ func toMapSlice(v any) []map[string]any {
 }
 
 func asListAny(v any) []any {
-	l, _ := v.([]any)
-	return l
+	if l, ok := v.([]any); ok {
+		return l
+	}
+	// Go-native legs ([]map[string]any) pass through typed routes; the
+	// []any-only switch silently ate them (observed 0 at 200).
+	if m, ok := v.([]map[string]any); ok {
+		out := make([]any, len(m))
+		for i, row := range m {
+			out[i] = row
+		}
+		return out
+	}
+	return nil
 }
 
 func decodeContact(row map[string]any) {
