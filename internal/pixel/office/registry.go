@@ -154,9 +154,13 @@ func BootRegistry(db *orgstore.DB) *Registry {
 				return NewMinioStorage(envOr("MINIO_BUCKET", "pixel-artifacts"), client).Probe()
 			}},
 		{ID: "mattermost", Category: CatCommsInternal, Implementation: "external",
-			Capabilities: []string{"comm.post"}, Priority: 10,
+			Capabilities: []string{"comm.post", "comm.notify"}, Priority: 10,
 			Configured: os.Getenv("MATTERMOST_URL") != "" && os.Getenv("MATTERMOST_TOKEN") != "",
 			Probe:      mattermost},
+		{ID: "email", Category: CatCommsExternal, Implementation: "external",
+			// v1 comms.py:118-128: endpoint None, no configured transport in
+			// production (B3 stays unwired) — honest candidate forever.
+			Capabilities: []string{"email.compose", "email.send"}, Priority: 10},
 		{ID: "openclaw_gateway", Category: CatAgentHarness,
 			// implementation "python" is the v1 row's byte DATA (state()
 			// stays candidate; comms_email_read precedent) — not a language
@@ -192,10 +196,17 @@ func BootRegistry(db *orgstore.DB) *Registry {
 		} else if p.ProviderID == "rundeck" || p.ProviderID == "github" {
 			cat = CatAutomation
 		}
+		// v1: ONLY LiteLLMProvider carries a probe method (infra.py:190) —
+		// the row promotes on the /health/liveliness evidence; every other
+		// infra row is an honest candidate forever (no probe = no promotion).
+		var probe func() map[string]any
+		if p.ProviderID == "litellm" {
+			probe = p.LivelinessProbe
+		}
 		rows = append(rows, Provider{ID: p.ProviderID, Category: cat,
 			Implementation: "external", Capabilities: p.Capabilities,
 			Priority: 10, Configured: p.Configured(),
-			Probe: p.Probe})
+			Probe: probe})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	return &Registry{rows: rows}

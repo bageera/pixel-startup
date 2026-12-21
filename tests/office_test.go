@@ -40,8 +40,8 @@ func TestParityBatteryFrameworkOfficeRoutes(t *testing.T) {
 		t.Fatalf("services: %d %s", got.status, got.body)
 	}
 	services := jsonBody(t, got)["services"].([]any)
-	if len(services) < 14 {
-		t.Fatalf("registry rows (js, go, chroma, minio, mattermost, comms_email_read, openclaw_gateway, 8 infra): %d", len(services))
+	if len(services) < 17 {
+		t.Fatalf("registry rows (js, go, chroma, minio, mattermost, email, comms_email_read, hermes_home, openclaw_gateway, 8 infra): %d", len(services))
 	}
 	ids := []string{}
 	ordered := true

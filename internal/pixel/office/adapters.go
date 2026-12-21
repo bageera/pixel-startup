@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"sort"
@@ -71,7 +72,12 @@ const tenantBase = "/api/v2/tenants/default_tenant/databases/default_database"
 
 func (c *ChromaMemory) send(transport ChromaTransport, base, method, path, body string) (string, error) {
 	if transport == nil {
-		return "", Unavailable("%s transport absent", strings.TrimPrefix(base, "http"))
+		if base == "" {
+			return "", Unavailable("%s transport absent", strings.TrimPrefix(base, "http"))
+		}
+		// production leg (R9-c1): chromadb.py _client/_embed_client parity —
+		// real HTTP against the configured base; embed URLs share no Chroma token.
+		transport = c.liveTransport(base)
 	}
 	status, raw, err := transport(method, path, body)
 	if err != nil {
@@ -95,6 +101,35 @@ func (c *ChromaMemory) send(transport ChromaTransport, base, method, path, body 
 func jsonLike(s string) bool {
 	t := strings.TrimSpace(s)
 	return strings.HasPrefix(t, "{") || strings.HasPrefix(t, "[")
+}
+
+// liveTransport is the real HTTP transport for a configured base URL
+// (integrations/chromadb.py): Bearer only for the chroma service itself
+// (the embed endpoint is a separate service that never shares credentials),
+// Content-Type json, the shared timeout.
+func (c *ChromaMemory) liveTransport(base string) ChromaTransport {
+	return func(method, path, body string) (int, string, error) {
+		client := &http.Client{Timeout: c.Timeout}
+		var rd io.Reader
+		if body != "" {
+			rd = strings.NewReader(body)
+		}
+		req, err := http.NewRequest(method, strings.TrimRight(base, "/")+path, rd)
+		if err != nil {
+			return 0, "", err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if c.Token != "" && base == c.URL {
+			req.Header.Set("Authorization", "Bearer "+c.Token)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, "", err
+		}
+		defer resp.Body.Close()
+		raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		return resp.StatusCode, string(raw), err
+	}
 }
 
 func (c *ChromaMemory) Health() map[string]any {
@@ -337,6 +372,49 @@ func (p *InfraProvider) httpGet(path string) (int, string, error) {
 	return 0, "", Unavailable("%s has no live transport", p.ProviderID)
 }
 
+// infraHTTP is the production HTTP leg (infra.py:105-133 _http_call parity:
+// Bearer-when-token; error normalization stays at the caller).
+func infraHTTP(method, url, token, body string, timeout time.Duration) (int, string, error) {
+	client := &http.Client{Timeout: timeout}
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	req, err := http.NewRequest(method, url, rd)
+	if err != nil {
+		return 0, "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, "", err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	return resp.StatusCode, string(raw), err
+}
+
+// LivelinessProbe mirrors LiteLLMProvider.probe (infra.py:190-203): the
+// litellm proxy answers /health/liveliness without auth (Bearer is still sent
+// when a token exists); 200 is the whole evidence and the plain-text body is
+// never parsed. v1 promotes the row on this evidence at boot.
+func (p *InfraProvider) LivelinessProbe() map[string]any {
+	if !p.Configured() {
+		return map[string]any{"online": false, "error": p.ProviderID + " not configured; live rows BLOCKED"}
+	}
+	status, _, err := infraHTTP("GET", p.BaseURL+"/health/liveliness", p.Token, "", 4*time.Second)
+	if err != nil {
+		return map[string]any{"online": false, "error": p.ProviderID + " unreachable"}
+	}
+	if status != 200 {
+		return map[string]any{"online": false, "error": fmt.Sprintf("%s probe status %d", p.ProviderID, status)}
+	}
+	return map[string]any{"online": true}
+}
+
 func (p *InfraProvider) Health() map[string]any {
 	if !p.Configured() {
 		return map[string]any{"online": false, "error": p.ProviderID + " not configured; live rows BLOCKED"}
@@ -346,17 +424,6 @@ func (p *InfraProvider) Health() map[string]any {
 		return map[string]any{"online": false, "error": err.Error()}
 	}
 	return map[string]any{"online": status < 400 && (strings.TrimSpace(raw) != "")}
-}
-
-func (p *InfraProvider) Probe() map[string]any {
-	if !p.Configured() {
-		return map[string]any{"online": false, "error": "not configured"}
-	}
-	status, _, err := p.httpGet("/health")
-	if err != nil {
-		return map[string]any{"online": false, "error": err.Error()}
-	}
-	return map[string]any{"online": status == 200}
 }
 
 func (p *InfraProvider) normalize(status int, raw string) (string, error) {
@@ -376,9 +443,6 @@ func (p *InfraProvider) normalize(status int, raw string) (string, error) {
 }
 
 func (p *InfraProvider) Invoke(operation string, payload map[string]any) map[string]any {
-	if operation == "chat.completions" {
-		return p.Chat(payload)
-	}
 	found := false
 	for _, c := range p.Capabilities {
 		if c == operation {
@@ -388,6 +452,9 @@ func (p *InfraProvider) Invoke(operation string, payload map[string]any) map[str
 	}
 	if !found {
 		return map[string]any{"error": fmt.Sprintf("unsupported %s operation: %s", p.ProviderID, operation)}
+	}
+	if operation == "chat.completions" {
+		return p.Chat(payload)
 	}
 	if !p.Configured() {
 		return map[string]any{"error": fmt.Sprintf("%s not configured; live rows BLOCKED", p.ProviderID)}
@@ -451,7 +518,8 @@ func (p *InfraProvider) Chat(payload map[string]any) map[string]any {
 	if p.Client != nil {
 		status, raw, err = p.Client("POST", p.BaseURL+"/v1/chat/completions", p.Token, body)
 	} else {
-		return map[string]any{"error": fmt.Sprintf("%s has no live transport", p.ProviderID)}
+		// production leg (v1 infra.py:236-241 _make_post_client): CHAT_TIMEOUT_SECONDS.
+		status, raw, err = infraHTTP("POST", p.BaseURL+"/v1/chat/completions", p.Token, body, 30*time.Second)
 	}
 	if err != nil {
 		return map[string]any{"error": fmt.Sprintf("%s unreachable", p.ProviderID)}
@@ -498,11 +566,46 @@ func InfraProviders() []*InfraProvider {
 		p("homeassistant", []string{"entity.status", "device.availability", "sensor.read"}, "HOMEASSISTANT_URL", "HOMEASSISTANT_TOKEN"),
 		p("rundeck", []string{"jobs.discover", "execution.status", "job.metadata"}, "RUNDECK_URL", "RUNDECK_TOKEN"),
 		p("grafana", []string{"dashboards.discover", "health.read"}, "GRAFANA_URL", "GRAFANA_TOKEN"),
-		p("github", []string{"repo.meta", "issues.list", "prs.list", "workflow.status"}, "GITHUB_URL", "GITHUB_TOKEN"),
+		{ProviderID: "github", Capabilities: []string{"repo.meta", "issues.list", "prs.list", "workflow.status"},
+			// v1 github_url DEFAULT (config.py:40) — the row reads configured
+			// even when GITHUB_URL is unset (endpoint always non-nil).
+			BaseURL: strings.TrimRight(httpsDefault("GITHUB_URL", "https://api.github.com"), "/"),
+			Token:   os.Getenv("GITHUB_TOKEN")},
 		p("freshrss", []string{"feeds.list", "unread.summaries", "feed.meta"}, "FRESHRSS_URL", "FRESHRSS_TOKEN"),
-		p("litellm", []string{"health.read", "models.discover", "chat.completions"}, "LITELLM_URL", "LITELLM_TOKEN"),
+		{ProviderID: "litellm", Capabilities: []string{"health.read", "models.discover", "chat.completions"},
+			BaseURL: strings.TrimRight(firstEnv("LITELLM_URL", "LITELLM_API_URL"), "/"),
+			Token:   firstEnv("LITELLM_TOKEN", "LITELLM_API_KEY"),
+			Model:   os.Getenv("LITELLM_MODEL")},
 		p("calendar", []string{"events.list"}, "CALENDAR_URL", "CALENDAR_TOKEN"),
 	}
+}
+
+// firstEnv returns the first non-empty env value (config.py AliasChoices).
+func firstEnv(keys ...string) string {
+	for _, k := range keys {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// httpsDefault returns env value or the v1 field default when unset/empty.
+func httpsDefault(key, def string) string {
+	if v := firstEnv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+// NewInfra returns the infra family adapter by provider_id (nil when absent).
+func NewInfra(id string) *InfraProvider {
+	for _, p := range InfraProviders() {
+		if p.ProviderID == id {
+			return p
+		}
+	}
+	return nil
 }
 
 // ---- MinIO (R7) ----

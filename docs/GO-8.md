@@ -295,3 +295,54 @@ rides rows whose handler HAS .probe — never health()).
 - **R9-c6** Live-socket production-env probe: APP_ENV=production boot, no
   external envs — every external row candidate with v1 configured flags;
   recorded in the evidence log (server killed after).
+
+## R9 evidence log — commit follows in the implementation atom
+
+- Files: internal/pixel/office/adapters.go (ChromaMemory liveTransport —
+  Bearer-when-Chroma-token only, json content-type, shared 5s timeout; the
+  embed leg gets NO token — chromadb.py:56-59; InfraProvider gains
+  infraHTTP + LivelinessProbe and a production chat POST at
+  CHAT_TIMEOUT_SECONDS=30; the generic dead /health Probe method is DELETED;
+  Invoke reorders the capability check ahead of the chat special-case —
+  _Base.invoke parity, infra.py:68-74; github gains the v1 default URL
+  config.py:40; LITELLM_URL|LITELLM_API_URL / LITELLM_TOKEN|LITELLM_API_KEY
+  alias ladders + LITELLM_MODEL field), internal/pixel/office/registry.go
+  (email row + mattermost caps [comm.post, comm.notify] + litellm-only probe
+  wire), handlers/pixel/office.go (observed map = probe-existence rule:
+  mattermost/ hermes/inbox per call; chromadb/litellm-in-registry never;
+  litellm observed only when the probe answers online).
+- REGISTER CORRECTIONS (honest drift, caught by the goldens pre-commit):
+  R9-c4 as written said litellm emits observed NULL — WRONG: v1
+  LiteLLMProvider HAS .probe (infra.py:190) and health.py:45-50 emits
+  handler.probe() per call; corrected in this atom (observed litellm rides
+  per call, null only when the probe raises). R9-c5 additionally caught a
+  REAL v1-configured-truth the Go tree lacked: github_url defaults to
+  https://api.github.com (config.py:40) → the row was configured TRUE in v1
+  with env unset — fixed (httpsDefault).
+- Batteries (tests/gap_probes_test.go): TestChromaProbeLeg (live heartbeat
+  200 → row qualified, keys sorted, Bearer rides only with a token, observed
+  null), TestLitellmProbeLeg (liveliness 200 plain-text → qualified; alias
+  ladder; non-200 → candidate + observed null), TestInfraCandidateParity
+  (odoo with a LIVE /health stays candidate — no probe method), 
+  TestEmailRowParity (17-row shape incl. the email row candidate/cfg-false/
+  obs-null + provider_records mattermost caps DeepEqual), TestServicesGolden-
+  + Python (full /api/v1/health/services body vs live v1.8.2 15-row DeepEqual;
+  boot from a .env-free cwd with scrub keys REMOVED — the freshrss row
+  caught empty-string envs reading configured in v1; the two store rows are
+  excluded as the registered swap deviation; the additive
+  platform_mailbox_labels facet is stripped both sides per the EOL-1A
+  sibling-key rule). Solo runs PASS ×5 (0.4-1.2s each).
+- Gate commands: gofmt clean; `go build ./...` PASS; `go vet ./...` PASS;
+  full `go test ./...` ok 23.6s (all packages).
+- R9-c6 live-socket probe (production env): build of the execution commit
+  booted at :19099 (APP_ENV=production, no external envs, temp
+  PIXEL_DATA_DIR/HERMES_HOME, killed after): /healthz 200 {"status":"ok"};
+  /api/v1/health/services sorted 17 rows — every external row candidate,
+  github cfg=true (v1 default URL), hermes_home cfg=true with the honest
+  offline probe dict, openclaw_gateway cfg=true (default endpoint), email
+  row cfg=false, the two store rows active — the v1-shaped production body.
+
+R9 CLOSES — owner gap-table P1 row 3; every registry row now rides the same
+evidence-gated probe semantics as v1 (litellm/chromadb promote with env+live
+leg; the other infra rows stay honestly candidate; observed = probe
+existence, byte-equal to live v1.8.2).
