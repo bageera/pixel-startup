@@ -5,7 +5,7 @@ user-visible changes only, [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
-### OpenClaw gap table (docs/GO-8.md R7–R9) — v1-parity health registry
+### OpenClaw gap table (docs/GO-8.md R7–R10) — v1-parity health registry + live mailbox
 
 - **OpenClaw gateway rides the office health registry for real** (R7): the
   ported Go adapter serves the `openclaw_gateway` row when
@@ -24,6 +24,12 @@ user-visible changes only, [Keep a Changelog](https://keepachangelog.com/en/1.1.
   `comm.post`/`comm.notify`, the observed map follows v1's probe-existence
   rule, and the whole health/services body is DeepEqual to live v1.8.2 in a
   cross-language golden.
+- **Email checks go live** (R10): `/api/v1/email/check` and the HUD inbox
+  surfaces serve REAL IMAP when the email env is present — an in-process
+  IMAP client (plain for TLS-off demo boxes, otherwise IMAP4_SSL) or the
+  v1 mail-host SSH leg; the `comms_email_read` registry row carries real
+  LOGIN probe evidence with v1's SSL-always probe quirk. Transport failures
+  render the script-shaped error as an honest 503 (census §17).
 
 ### DEP-1 — packaging and controlled deployment to 2.0.0-rc.1 (docs/DEP-1.md)
 

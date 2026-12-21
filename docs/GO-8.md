@@ -397,3 +397,50 @@ keep precedence (fixtures/harness qualification unchanged).
 - **R10-c6** No live production mailbox is exercised from a gate (real
   creds + real mail host stay owner-gated, EOL live qualification
   precondition); the offline production boot probe stays the live evidence.
+
+## R10 evidence log — implementation commit
+
+- Files: internal/pixel/collect/imap.go (the whole ladder: the in-process
+  IMAP wire client — LOGIN/EXAMINE "INBOX"/SEARCH ALL/reversed-limit fetch
+  BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)] FLAGS with the seen flag
+  derived prefix-only like imaplib's entry[0], BODY.PEEK[] full-message with
+  the v1 text/plain-first walker and CTE decode, RFC2047 via mime.WordDecoder
+  + latin-1 reader, raw-date passthrough; the SSH leg pipes the VERBATIM
+  v1 _LIST_SCRIPT/_READ_SCRIPT — scripts.go generated from the running v1
+  module — with json-quoted sorted env assignments, BatchMode/accept-new,
+  30s cap; ImapProbe with the SSL-ALWAYS quirk cited), collect/adapters.go
+  (self-configuring seam: Transport nil + env present ⇒ ProductionTransport,
+  the synthetic seam keeps precedence; Probe() = real LOGIN evidence, nil
+  ⇒ observed null when unconfigured), office/registry.go
+  (comms_email_read row probe = the real adapter probe) +
+  handlers/pixel/office.go (services observed rides the real probe).
+- Batteries (tests/email_imap_test.go, 7 green): fake IMAP server (greeting
+  carries [CAPABILITY] — imaplib 3.12 aborts without it; the close paren
+  rides directly after the literal — an extra blank line aborts it,
+  "unexpected response: b')'") drives the check leg end-to-end (reversed
+  ids newest-first, seen flag per FLAGS in the response prefix, RFC2047
+  subject/from, raw date), the read leg (multipart walker takes the FIRST
+  text/plain part, base64 CTE decode, non-text/plain single part yields
+  body "", raw headers), the SSH leg through a stub ssh on PATH (argv exact
+  incl. the json-quoted env prefix line and the piped script stdin),
+  probe parity (unconfigured nil ⇔ observed-null raise parity, ssh-config
+  honest {"online": false}, the SSL-always quirk: a TLS=0-respecting probe
+  would SUCCEED — the failure pin is the quirk proof), the route 503 on
+  unconfigured transport, and
+  **TestEmailGoldenPython** — v1's _imap_runner LIST leg + READ leg AND the
+  v1 probe() against the SAME fake mail server; all three result dicts
+  DeepEqual to this stack's outputs (run: 0.37s, uv python 3.12.13).
+- Stale pin flipped (tests/collect_test.go): the EOL collection battery
+  expected the old nil-transport "mail transport not configured" text with
+  EMAIL_IMAP_HOST set — now the configured ladder ATTEMPTS the dial
+  (v1 behavior) and renders the honest 503 with the transport error
+  (census §17 R10-c4).
+- Gate commands: gofmt clean; `go build ./...` PASS; `go vet ./...` PASS;
+  full `go test ./...` ok 23.8s (all packages).
+- R10-c6: no live mailbox was exercised; the EOL live-qualification
+  precondition stays owner-gated.
+
+R10 CLOSES — owner gap-table P1 row 4; /api/v1/email/check and its
+HUD-family surfaces now serve REAL IMAP checks when email env is present
+(imap/ssh legs), and the comms_email_read registry row carries real LOGIN
+probe evidence.

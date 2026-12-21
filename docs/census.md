@@ -314,3 +314,12 @@ statement that v1 has NO reservation enforcement (rehearsal preconditions
 govern); rehearsal pack docs/rehearsal-go.md. Economic measurements (R9)
 recorded in docs/GO-9.md. Promotion remains HOLD; v1.8.x is the sole
 operational authority until rehearsal evidence review.
+
+## 17. GO-8 gap-table deviations (this section is the deviation authority)
+
+- **R10-c4 email transport failures** (registered docs/GO-8.md R10):
+  v1's direct IMAP leg propagates transport failures to an uncaught 500
+  while its SSH leg's script prints {"error": …} → 503; this stack renders
+  the script-shaped error json on BOTH legs ⇒ route 503 (fail-honest,
+  no auth-scope change). Evidence: tests/email_imap_test.go +
+  TestParityBatteryFrameworkCollection (the flipped EOL pin).
