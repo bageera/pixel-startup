@@ -141,3 +141,77 @@ census §14/§15. Execution commit + gates: gofmt clean, build, vet, full
 suite + race ALL-GREEN after the fix (2026-12-15 run); goldens: focus
 (+ collection/contacts/negotiation/memory from prior gates) all green vs
 running v1.8.2.
+
+## R7 — openclaw_gateway boot wiring + health registry row (registered 2026-12-21, before implementation — owner directive: "OpenClaw adapter added in go")
+
+The GO-8 R4 execution adapter (office/openclaw.go, openclaw.py:1-196 byte
+contract) was built and battery-pinned but NEVER wired at boot: the health
+services surface carries no `openclaw_gateway` row (live v1 emits one —
+candidate/configured-true/connected-false/observed-null) and the capexec boot
+registry serves only the refusal stub, so a fully provisioned gateway still
+refuses real execution. R7 wires what exists; no adapter behavior changes.
+
+- **R7-c1** office BootRegistry gains the openclaw_gateway row: category
+  `agent_harness`, implementation `python` (the v1 row's byte DATA —
+  comms_email_read precedent; the state() "go"→active rule must NOT fire),
+  endpoint `OPENCLAW_GATEWAY_URL` else default `http://127.0.0.1:18789`
+  (openclaw.py:51 — endpoint non-nil ⇒ the health row's configured:true,
+  always, like v1), capabilities `[gateway.health, agent.discovery,
+  task.submit, task.result]`, priority 10, Configured true, Probe nil ⇒
+  state stays `candidate`, observed null. Sorted row set grows by one.
+  — TestOfficeOpenClawGatewayRow (office_test row battery updated 14 rows).
+- **R7-c2** provider_records sync carries the row (category/implementation/
+  endpoint/capabilities/priority, stored state candidate). No count pins
+  break (migration_test uses before/after invariants). — TestOfficeOpenClawGatewayRow.
+- **R7-c3** capexec HonestBootRegistry: `OPENCLAW_GATEWAY_URL` set ⇒
+  InvokeProvider("openclaw_gateway", op) flows through the REAL R4 adapter
+  (openclaw.py:121-196Invoke contract; token optional per openclaw.py:53);
+  unset ⇒ byte-stable refusal {"supported": false, "reason": "gateway
+  offline (OPENCLAW_GATEWAY_URL unset)"}. B1 stays where it lives: the
+  bootstrap/delegation blockers (URL+TOKEN both provisioned) gate the
+  dispatch leg and are UNTOUCHED — handler-level config mirrors the ADAPTER
+  contract (URL only, token optional), not the live-leg authorization.
+  — TestOpenClawBootWiring (unset refusal; injectable transport through
+  a second HonestBootRegistry ctor arg).
+- **R7-c4** Live-socket probe of the production-env binary: /healthz +
+  /api/v1/health/services (APP_ENV=production boot; TrustHosts caveat) show
+  the row; with no gateway env the row is candidate and InvokeProvider
+  refuses honestly. — TestTestmainProductionProbe recorded in evidence.
+- **R7-c5** Cross-language golden: the health row for openclaw_gateway is
+  compared field-by-field against the LIVE v1 row (uv run, health.py:30-46
+  shape) — same six keys, same values modulo live endpoint default.
+
+## R7 evidence log — commit (this commit)
+
+- Files: internal/pixel/office/openclaw.go (OpenClawLiveTransport — production
+  InfraTransport, Bearer-when-token, 60s window), internal/pixel/office/registry.go
+  (CatAgentHarness + openclaw_gateway row: implementation "python" = v1 row
+  byte data, endpoint env-or-default per openclaw.py:51, no boot probe),
+  internal/pixel/capexec/executor.go (HonestBootRegistry: env-configured
+  OPENCLAW_GATEWAY_URL = real GO-8 R4 adapter as the registry handler; absent
+  URL = byte-stable refusal — B1 untouched at bootstrap/delegation),
+  handlers/pixel/cap.go unchanged in behavior (same call, now env-aware).
+- Batteries: tests/office_test.go health row battery (14-row floor + openclaw
+  row shape: candidate/configured-true/connected-false/observed-null/category
+  agent_harness); tests/openclaw_boot_test.go NEW — TestOpenClawBootRefusal
+  (byte refusal), TestOpenClawBootLiveLeg (httptest gateway: probe 2 models,
+  single-turn chat submit → completed/cached, task.result, WS-only + unknown
+  refusals byte-equal), TestOpenClawBootOfflineConfigured (configured URL,
+  dead listener: honest "gateway offline", never the stub reason),
+  TestOpenClawGoldenPython (cross-language: the health row field-by-field vs
+  live v1 _register_openclaw + health.py:30-46 projection via uv run).
+- Command evidence: gofmt clean; `go build ./...` PASS; `go vet ./...` PASS;
+  full `go test ./...` ok 23.2s; solo battery run 0.46s PASS ×4.
+- R7-c4 live-socket probe (production env): APP_ENV=production boot on
+  :19099, PIXEL_DATA_DIR=tmpdir, token env; /healthz 200 ok;
+  /api/v1/health/services lists openclaw_gateway {state candidate,
+  configured true, connected false, observed null, category agent_harness}
+  in the sorted 15-row set (server killed after probe).
+- Census/env effect: openclaw_gateway row now appears in health/services +
+  provider_records sync (v1 parity restored; previously MISSING rows — the
+  GO-7-era battery floor was 13 and did not catch the gap; recorded as the
+  census §14 correction: the row set is pinned ≥15 + by-ID assertions).
+
+R7 CLOSES — P0 row 1 of the owner's OpenClaw gap table done; the adapter is
+wireable live (OPENCLAW_GATEWAY_URL(+TOKEN) envs), the health row is
+v1-parity, and the honest refusal stays for unconfigured boots.

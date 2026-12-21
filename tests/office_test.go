@@ -40,8 +40,8 @@ func TestParityBatteryFrameworkOfficeRoutes(t *testing.T) {
 		t.Fatalf("services: %d %s", got.status, got.body)
 	}
 	services := jsonBody(t, got)["services"].([]any)
-	if len(services) < 13 {
-		t.Fatalf("registry rows (js, go, chroma, minio, mattermost, comms_email_read, 8 infra): %d", len(services))
+	if len(services) < 14 {
+		t.Fatalf("registry rows (js, go, chroma, minio, mattermost, comms_email_read, openclaw_gateway, 8 infra): %d", len(services))
 	}
 	ids := []string{}
 	ordered := true
@@ -64,6 +64,19 @@ func TestParityBatteryFrameworkOfficeRoutes(t *testing.T) {
 	if asString(jsRow["id"]) != "pixel_office_js" || asString(jsRow["state"]) != "active" ||
 		jsRow["connected"] != true {
 		t.Fatalf("deployed row: %v", jsRow)
+	}
+	// R7-c1: openclaw_gateway row — v1 byte shape (candidate / configured /
+	// never connected / no observed; sorted by id keeps it adjacent to others)
+	ocRow := map[string]any{}
+	for _, s := range services {
+		if row, _ := s.(map[string]any); asString(row["id"]) == "openclaw_gateway" {
+			ocRow = row
+		}
+	}
+	if ocRow["state"] != "candidate" || ocRow["configured"] != true ||
+		ocRow["connected"] != false || ocRow["observed"] != nil ||
+		asString(ocRow["category"]) != "agent_harness" {
+		t.Fatalf("openclaw row: %v", ocRow)
 	}
 	chromaRow := map[string]any{}
 	for _, s := range services {

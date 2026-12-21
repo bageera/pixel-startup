@@ -6,6 +6,8 @@ package office
 
 import (
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -26,6 +28,42 @@ type OpenClawExecution struct {
 	DefaultModel     string
 	Transport        InfraTransport // ("GET/POST", url, token, body) -> (status, text)
 	results          map[string]map[string]any
+}
+
+// OpenClawLiveTransport is the production InfraTransport for the R7 boot
+// wiring: one HTTP client, Bearer-when-token, 60s window (python splits
+// 2.5s probe / 60s execute; dead hosts fail at TCP connect so the single
+// window matches the execution contract).
+// ponytail: single 60s window — split per-leg only if a slow unhealthy
+// gateway ever shows probe-side latency in evidence.
+func OpenClawLiveTransport() InfraTransport {
+	client := &http.Client{Timeout: 60 * time.Second}
+	return func(method, url, token, body string) (int, string, error) {
+		var reader io.Reader
+		if body != "" {
+			reader = strings.NewReader(body)
+		}
+		req, err := http.NewRequest(method, url, reader)
+		if err != nil {
+			return 0, "", err
+		}
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, "", err
+		}
+		defer resp.Body.Close()
+		raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if err != nil {
+			return 0, "", err
+		}
+		return resp.StatusCode, string(raw), nil
+	}
 }
 
 func NewOpenClawExecution(gatewayURL, token, defaultModel string, transport InfraTransport) *OpenClawExecution {

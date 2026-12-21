@@ -11,8 +11,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 
+	"app/internal/pixel/office"
 	"app/internal/pixel/orgstore"
 )
 
@@ -206,12 +208,21 @@ func (r *Registry) InvokeProvider(id, op string, body map[string]any) (map[strin
 }
 
 // Boot-time honest harness registry: hermes reports task.submit unsupported
-// (B5); openclaw refuses while the gateway is unconfigured (B1). Fake handlers
-// in tests replace these wholesale.
+// (B5); openclaw rides the REAL GO-8 R4 adapter when the gateway URL is
+// configured (token optional per openclaw.py:53 — B1 stays at the
+// bootstrap/delegation layer where URL+TOKEN gate the live dispatch leg);
+// absent URL keeps the byte-stable offline refusal. Fake handlers in tests
+// replace these wholesale.
 func HonestBootRegistry() *Registry {
 	r := NewRegistry()
 	r.Register(&Provider{ID: "hermes_home", Category: "agent_harness", Handler: unsupportedHandler{"hermes does not support task.submit"}})
-	r.Register(&Provider{ID: "openclaw_gateway", Category: "agent_harness", Handler: unsupportedHandler{"gateway offline (OPENCLAW_GATEWAY_URL unset)"}})
+	if gw := strings.TrimRight(os.Getenv("OPENCLAW_GATEWAY_URL"), "/"); gw != "" {
+		r.Register(&Provider{ID: "openclaw_gateway", Category: "agent_harness",
+			Handler: office.NewOpenClawExecution(gw, os.Getenv("OPENCLAW_GATEWAY_TOKEN"),
+				"", office.OpenClawLiveTransport())})
+	} else {
+		r.Register(&Provider{ID: "openclaw_gateway", Category: "agent_harness", Handler: unsupportedHandler{"gateway offline (OPENCLAW_GATEWAY_URL unset)"}})
+	}
 	return r
 }
 
