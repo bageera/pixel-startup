@@ -215,3 +215,39 @@ refuses real execution. R7 wires what exists; no adapter behavior changes.
 R7 CLOSES — P0 row 1 of the owner's OpenClaw gap table done; the adapter is
 wireable live (OPENCLAW_GATEWAY_URL(+TOKEN) envs), the health row is
 v1-parity, and the honest refusal stays for unconfigured boots.
+
+## R8 — hermes_home boot row (registered 2026-12-21, before implementation; owner gap-table P0 row 2)
+
+The negotiation-side hermes filesystem probe (gateway_state.json +
+runtime/active_sessions.json, ALL additive facets D7/E2/E5/F4/F6/G37-E2 +
+EOL-1A identities) already exists — ported and battery-pinned at G35/EOL-1A.
+The boot REGISTRY row was missing: health/services carried no hermes_home
+row (live v1 emits one) and the harness stayed invisible to the health
+surface. R8 wires the existing probe; no new probe code.
+
+- **R8-c1** office BootRegistry gains the hermes_home row reusing
+  negotiation.NewHermesFromEnv (shared seam, no duplicate implementation):
+  category agent_harness, implementation "python" (v1 row byte data),
+  endpoint str(home) ALWAYS set (v1 main.py:493; ~default .hermes parity),
+  capabilities [gateway.health, session.status, profile.discovery], priority
+  10, Configured true, Probe = the shared adapter's Probe. State promotion
+  is EVIDENCE-GATED by the existing state() rule: qualified only on probe
+  online (gateway running or live session), else candidate.
+- **R8-c2** health/services observed rides the same probe per call
+  (v1 health.py:48 pattern), as the row's probes-map entry.
+- **R8-c3** V1 liveness knob: PIXEL_HERMES_LIVENESS=file trusts the lease/
+  gateway files as evidence (hermes.py:41-52 — Docker-VM pid noise); the
+  knob is read at the SHARED adapter, so negotiation/collect/health all
+  inherit it in one place.
+- **R8-c4** Batteries: row offline (empty home: candidate/configured/
+  observed.online false), row qualified (fixture gateway+live pid test-pid:
+  qualified/connected, facet keys present), file-liveness (dead pid counts
+  under file mode), cross-language probe-dict golden vs live v1
+  HermesHomeAdapter (13 keys DeepEqual). TestHermesBootRow* +
+  TestHermesGoldenPython (tests/hermes_boot_test.go NEW).
+- **R8-c5** Live-socket production-env probe: :19099, APP_ENV=production,
+  HERMES_HOME=real home → hermes_home QUALIFIED/connected with the
+  14-key observed dict (gateway running, live session); openclaw_gateway
+  row parity held (candidate/observed null).
+
+R8 CLOSES — owner gap-table P0 row 2; both P0 rows now live.
