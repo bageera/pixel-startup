@@ -324,7 +324,7 @@ func TestParityBatteryFrameworkEmailRoutes(t *testing.T) {
 	got := do(t, h, "GET", "/api/v1/email/accounts", auth, nil)
 	accounts := jsonBody(t, got)["accounts"].([]any)
 	if len(accounts) != 10 {
-		t.Fatalf("10 node-parity accounts: %d", len(accounts))
+		t.Fatalf("11 node-parity accounts: %d", len(accounts))
 	}
 	first := accounts[0].(map[string]any)
 	if asString(first["id"]) != "owner" || asString(first["category"]) != "owner" {

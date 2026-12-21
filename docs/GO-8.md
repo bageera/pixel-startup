@@ -444,3 +444,54 @@ R10 CLOSES — owner gap-table P1 row 4; /api/v1/email/check and its
 HUD-family surfaces now serve REAL IMAP checks when email env is present
 (imap/ssh legs), and the comms_email_read registry row carries real LOGIN
 probe evidence.
+
+## R11 — office compat routes (registered 2026-12-21, before implementation;
+owner gap-table P2 row 5)
+
+The interactive-office surface (node-parity file layer) is absent from the Go
+tree: only the disabled/deferred 403/503 family + /api/auth/login + the HUD
+email routes exist (routes/bare.go). Port the LIVE office routes and their
+OfficeState file backend from office_compat.py — the shared PIXEL_DATA_DIR
+files mean zero data migration (node-parity byte shapes: json indent 2).
+
+- **R11-c1** OfficeState boot (office_compat.py:148-187): agents.json-first
+  branch with the node migration rules (drop "Off Duty", ensure Ghostface),
+  legacy pixel-config.json agents/rooms/environment/startup branch, the
+  server.js DEFAULT_AGENTS/DEFAULT_ROOMS tables, map.json room override,
+  persist_map merging with updatedAt, map seeded when absent.
+- **R11-c2** GET/POST /api/config (office_compat.py:200-300, 428-441): the
+  post-G24 wipe guards (empty array = not provided, never fires the owner;
+  Ghostface survives any partial save; invalid array ⇒ built-in defaults),
+  the startup merge (direction/goals/mood curous|focused|driven/
+  scene_components/chief_harness hermes|openclaw ladder/chief_channels via
+  comms_channels()/office_theme garage|subbasement|firehouse/auto_office
+  with every G24 default), config+agents writes + map rooms sync.
+- **R11-c3** GET/POST /api/collision and GET/POST /api/rooms
+  (office_compat.py:444-475): map.json collision missing ⇒ 500
+  {"error":"Map not available"}; rooms fall back to the [{name,x,y,tiles:[]}]
+  shape when map.json rooms are absent.
+- **R11-c4** GET /api/messages (agent_{0..5}_message.txt, missing ⇒ ""),
+  GET /api/log + POST /api/log/clear (pixel_actions.jsonl last-50, ANY bad
+  line ⇒ []).
+- **R11-c5** GET /api/environments (office_compat.py:501-526): manifests from
+  assets/environments/*.manifest.json filtered by catalog_ids(), shape
+  {id,name,art_style,default==continental}.
+- **R11-c6** agent-command loop (office_compat.py:529-593): in-memory queue
+  with 30s TTL consume-on-read (GET /api/agent/{id}/command returns the
+  command OR an empty body, never an error envelope), POST command / ack
+  (idempotent) / arrived (pep_arrived_office|concierge markers) / move
+  (x/y/state patch with the v1 {"error":"Agent not found"} 404; agent ids
+  must be integers ⇒ 400). POSTs ride office_write_auth (kiosk parity via
+  pixel_allow_no_password — pixelauth.OfficeWriteAuth); GETs stay unauthed
+  (node-parity viewer surface).
+- **R11-c7** GET /api/presence (office_compat.py:704-801): hermes probe
+  (home key stripped, offline fallback dict) + openclaw probe_models shape
+  {runtime/online/auth/models} + the _roster() entries
+  (hermes:gateway/hermes:{surface}:{session_id}/openclaw:gateway with the
+  SECURITY no-URL rule) + checkedAt now-ISO. Both probes already exist in
+  Go (negotiation + openclaw adapters) — wire, don't re-implement.
+- **R11-c8** Cross-language golden /api/config + /api/presence + /api/rooms
+  bodies (shared data dir shape) AND the office-write POST battery (config
+  guards, collision/rooms persist, command consume-on-read within TTL, ack,
+  arrived marker files) against the same PIXEL_DATA_DIR. Route registration
+  in routes/ with the framework app; disabled/deferred family untouched.

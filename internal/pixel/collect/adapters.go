@@ -40,6 +40,7 @@ var accounts = []accountRow{
 	{"notification", "notifications", "EMAIL_PASS_NOTIFICATION"},
 	{"openproject", "services", "EMAIL_PASS_OPENPROJECT"},
 	{"filtering", "filtering", "EMAIL_PASS_NOCTURNALPOST"},
+	{"jb", "owner", "EMAIL_JB_PASSWORD"},
 }
 
 func envOr(key string) string { return strings.TrimSpace(os.Getenv(key)) }
@@ -107,6 +108,11 @@ func (a *EmailInboxAdapter) AccountMeta(accountID string) map[string]any {
 		address := accountID + "@" + domain
 		if accountID == "owner" && owner != "" {
 			address = owner
+		}
+		if accountID == "jb" {
+			if a := envOr("EMAIL_JB_ADDRESS"); a != "" {
+				address = a
+			}
 		}
 		pwd := envOr(acc.envKey)
 		if accountID == "owner" && pwd == "" {
