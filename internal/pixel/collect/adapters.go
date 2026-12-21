@@ -128,12 +128,13 @@ func (a *EmailInboxAdapter) Configured() bool {
 		len(a.MailboxSources) > 0
 }
 
-// Probe is probe(): online only with host+owner creds and a live connection.
+// Probe is probe() (email_read.py:264-281): the direct IMAP SSL login
+// evidence; v1 raises when unconfigured → nil reads as observed-null.
 func (a *EmailInboxAdapter) Probe() map[string]any {
-	if !a.Configured() {
-		return map[string]any{"online": false, "error": "not configured"}
+	if !ProductionTransportConfigured() {
+		return nil
 	}
-	return map[string]any{"online": false} // execution legs stay synthetic-only
+	return ImapProbe()
 }
 
 // Invoke is the G5 handler contract: invoke(operation, payload) -> dict.
@@ -174,6 +175,18 @@ func (a *EmailInboxAdapter) check(accountID string, limit int) map[string]any {
 			"result":     map[string]any{"error": fmt.Sprintf("account %s not configured (missing password env)", accountID)},
 			"checked_at": Now()}
 	}
+	if a.Transport == nil && ProductionTransportConfigured() {
+		raw := ProductionTransport()("LIST_SCRIPT", map[string]string{
+			"IMAP_HOST":  orString(envOr("EMAIL_IMAP_HOST"), "127.0.0.1"),
+			"IMAP_PORT":  orString(envOr("EMAIL_IMAP_PORT"), "993"),
+			"EMAIL_USER": asString(acc["address"]), "EMAIL_PASS": asString(acc["password"]),
+			"LIMIT": fmt.Sprint(limit),
+		})
+		var result map[string]any
+		_ = jsonUnmarshalMap(raw, &result)
+		return map[string]any{"supported": true, "kind": "email.check", "checked_at": Now(),
+			"result": result, "transport": transportName()}
+	}
 	if a.Transport == nil {
 		return map[string]any{"supported": true, "kind": "email.check",
 			"result":    map[string]any{"error": "mail transport not configured"},
@@ -205,6 +218,18 @@ func (a *EmailInboxAdapter) Read(accountID, messageID string) map[string]any {
 		return map[string]any{"supported": true, "kind": "email.read",
 			"result":     map[string]any{"error": fmt.Sprintf("account %s not configured (missing password env)", accountID)},
 			"checked_at": Now()}
+	}
+	if a.Transport == nil && ProductionTransportConfigured() {
+		raw := ProductionTransport()("READ_SCRIPT", map[string]string{
+			"IMAP_HOST":  orString(envOr("EMAIL_IMAP_HOST"), "127.0.0.1"),
+			"IMAP_PORT":  orString(envOr("EMAIL_IMAP_PORT"), "993"),
+			"EMAIL_USER": asString(acc["address"]), "EMAIL_PASS": asString(acc["password"]),
+			"MESSAGE_ID": messageID,
+		})
+		var result map[string]any
+		_ = jsonUnmarshalMap(raw, &result)
+		return map[string]any{"supported": true, "kind": "email.read", "checked_at": Now(),
+			"result": result, "transport": transportName()}
 	}
 	if a.Transport == nil {
 		return map[string]any{"supported": true, "kind": "email.read",

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"app/internal/pixel/collect"
 	"app/internal/pixel/negotiation"
 	"app/internal/pixel/orgstore"
 )
@@ -186,7 +187,9 @@ func BootRegistry(db *orgstore.DB) *Registry {
 			Capabilities: []string{"email.check", "email.read"}, Priority: 10,
 			Configured: envOr("EMAIL_IMAP_HOST", "") != "",
 			Probe: func() map[string]any {
-				return adapterProbe()
+				// v1 inbox probe: real LOGIN evidence when the env ladder is
+				// provisioned; nil (raise ⇒ observed null) when unconfigured.
+				return (&collect.EmailInboxAdapter{}).Probe()
 			}},
 	}
 	for _, p := range InfraProviders() {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"app/internal/pixel/collect"
 	"app/internal/pixel/negotiation"
 
 	"app/internal/pixel/office"
@@ -32,9 +33,11 @@ func HealthServices(r *web.Request) *web.Response {
 	// observed-null; unconfigured probe() handlers raise honestly → null.
 	if envOS("EMAIL_IMAP_HOST") != "" ||
 		(envOS("MAIL2_HOST") != "" && envOS("MAIL2_USER") != "" && envOS("SSH_KEY_PATH") != "") {
-		// v1 inbox probe: direct-IMAP login check (R10 adds the real leg);
-		// SSH-only configuration answers {"online": false} (email_read.py:264-281).
-		probes["comms_email_read"] = map[string]any{"online": false}
+		// v1 inbox probe: real LOGIN/LOGOUT evidence when the env ladder is
+		// provisioned (email_read.py:264-281); ssh-only answers {"online": false}.
+		if p := (&collect.EmailInboxAdapter{}).Probe(); p != nil {
+			probes["comms_email_read"] = p
+		}
 	}
 	if envOS("MATTERMOST_URL") != "" && envOS("MATTERMOST_TOKEN") != "" {
 		probes["mattermost"] = office.NegotiationMattermostProbe()() // real urllib parity

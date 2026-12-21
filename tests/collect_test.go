@@ -119,9 +119,11 @@ func TestParityBatteryFrameworkCollectionRoutes(t *testing.T) {
 	if len(jsonBody(t, got)["policies"].([]any)) != 2 {
 		t.Fatalf("list policies: %v+", jsonBody(t, got)["policies"])
 	}
-	// run the real policy: honest unregistered-transport → 503 with v1 error
+	// run the real policy: R10 — the configured transport ladder ATTEMPTS the
+	// dial in production (v1's direct leg does the same and 500s uncaught;
+	// registered deviation R10-c4 renders the honest 503 with the error text)
 	got = do(t, h, "POST", "/api/v1/collection/run/"+pid, auth, nil)
-	if got.status != 503 || !strings.Contains(got.body, "mail transport not configured") {
+	if got.status != 503 || !strings.Contains(got.body, "lookup imap.example") {
 		t.Fatalf("run honest offline: %d %s", got.status, got.body)
 	}
 }
