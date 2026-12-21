@@ -5,6 +5,26 @@ user-visible changes only, [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### OpenClaw gap table (docs/GO-8.md R7–R9) — v1-parity health registry
+
+- **OpenClaw gateway rides the office health registry for real** (R7): the
+  ported Go adapter serves the `openclaw_gateway` row when
+  `OPENCLAW_GATEWAY_URL` is set (token optional), byte-stable refusal
+  otherwise; `/api/v1/health/services` carries the v1-shape row
+  (candidate/configured/observed-null), cross-language golden vs live v1.
+- **Hermes filesystem probe qualifies the `hermes_home` row** (R8): the
+  negotiation filesystem adapter (gateway_state.json + active_sessions.json
+  facets) is the health probe, evidence-gated candidate→qualified, with
+  `PIXEL_HERMES_LIVENESS=file` for Docker-VM pid noise.
+- **Full v1 evidence-gated registry parity** (R9): the services body reaches
+  the v1 17-row shape — a real Chroma `/api/v2/heartbeat` leg and a litellm
+  `/health/liveliness` probe promote those rows only on live evidence, every
+  other infra row stays honestly candidate (v1 has no probe method), the
+  missing `email` comms row lands, mattermost carries both
+  `comm.post`/`comm.notify`, the observed map follows v1's probe-existence
+  rule, and the whole health/services body is DeepEqual to live v1.8.2 in a
+  cross-language golden.
+
 ### DEP-1 — packaging and controlled deployment to 2.0.0-rc.1 (docs/DEP-1.md)
 
 - **Production image ships** (multi-stage Dockerfile, amd64, non-root 1001,
