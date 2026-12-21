@@ -345,3 +345,55 @@ R9 CLOSES — owner gap-table P1 row 3; every registry row now rides the same
 evidence-gated probe semantics as v1 (litellm/chromadb promote with env+live
 leg; the other infra rows stay honestly candidate; observed = probe
 existence, byte-equal to live v1.8.2).
+
+## R10 — email check IMAP leg (registered 2026-12-21, before implementation;
+owner gap-table P1 row 4)
+
+The office email routes exist and wrap the audited comms_email_read adapter,
+but the adapter's Transport seam is synthetic-only: nil in production, so
+every check/read honestly 503s even with EMAIL_IMAP_* env present. v1's
+_direct leg is in-process imaplib (email_read.py:154-241) and the SSH leg
+shells a python imaplib script over ssh (128-151) — port the transport
+ladder into the SAME seam; no route-layer changes (collect.go:387-412 stay
+byte-faithful). The EOL-1C snapshot leg and the injected synthetic Transport
+keep precedence (fixtures/harness qualification unchanged).
+
+- **R10-c1** Production ladder, self-configuring when the injected Transport
+  is nil: (a) direct IMAP when EMAIL_IMAP_HOST set — port/port env, TLS per
+  email_read.py:165-169 (EMAIL_IMAP_TLS falsy ⇒ plain IMAP4, else IMAP4_SSL);
+  (b) SSH exec otherwise (MAIL2_HOST/MAIL2_USER/SSH_KEY_PATH): ssh -i
+  BatchMode=yes StrictHostKeyChecking=accept-new, 30s cap, env prefix
+  json-quoted per var with empty values dropped (email_read.py:128-151) —
+  the v1 _LIST_SCRIPT/_READ_SCRIPT texts ported VERBATIM (the mail host runs
+  the identical python); (c) partial ssh env ⇒ {"error": "mail transport
+  not configured"}.
+- **R10-c2** check/read contract: SEARCH ALL → reversed slice → limit;
+  headers-only fetch (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)] FLAGS);
+  seen iff FLAGS carries \\Seen (bool only — flags text never leaves the
+  adapter, as in v1); read = BODY.PEEK[] full body, text/plain first part
+  with CTE decode (base64/quoted-printable/8bit); unknown account and
+  missing-password refusals already pinned; transport label imap|ssh; the
+  checked_at/ supported/ kind/ result envelope unchanged.
+- **R10-c3** probe() parity (email_read.py:264-281): direct host+user+pwd
+  LOGIN/LOGOUT evidence only; probe uses IMAP4_SSL ALWAYS (the v1 quirk —
+  even when EMAIL_IMAP_TLS=0 disables it for the read legs; source-citing
+  comment, reproduced verbatim); ssh-only or partial-creds ⇒ {"online":
+  false}; unconfigured ⇒ refuses (services observed stays null). The
+  office registry comms_email_read row and the health services observed map
+  ride the real probe.
+- **R10-c4** REGISTERED DEVIATION (v1 asymmetry, fail-honest): the v1 direct
+  leg propagates transport failures to a 500 while the SSH leg's script
+  prints {"error": …} → 503; this stack renders the script-shaped error json
+  on BOTH legs ⇒ route 503 (strictly more honest, no auth-scope change);
+  recorded in the census deviation notes.
+- **R10-c5** Batteries (tests/email_imap_test.go): a fake IMAP server
+  (plain + the TLS-off knob) drives check/read end-to-end (login/examine/
+  search/fetch shapes, reverse+limit, seen flag, CTE-decoded body); the SSH
+  leg with a stub ssh on PATH pins the command shape + env-prefix quoting +
+  script stdin; probe battery (configured-direct online, ssl-always quirk,
+  ssh-only honest false). Cross-language golden: uv-run v1 _imap_runner AND
+  the v1 probe against the SAME fake server → DeepEqual on the result dicts
+  and the probe shape.
+- **R10-c6** No live production mailbox is exercised from a gate (real
+  creds + real mail host stay owner-gated, EOL live qualification
+  precondition); the offline production boot probe stays the live evidence.
