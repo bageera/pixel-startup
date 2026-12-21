@@ -251,3 +251,47 @@ surface. R8 wires the existing probe; no new probe code.
   row parity held (candidate/observed null).
 
 R8 CLOSES — owner gap-table P0 row 2; both P0 rows now live.
+
+## R9 — provider boot probes (registered 2026-12-21, before implementation; owner gap-table P1 row 3)
+
+The registry rows carry probes but the LIVE transports are missing: litellm and
+chromadb cannot promote even when their envs are configured (no production
+HTTP leg — the injectable transports are synthetic-only), the 8 infra rows all
+fire a dead /health probe the way v1 does NOT (v1: only LiteLLMProvider has a
+probe method — infra.py:190 — every other infra row is an honest candidate
+FOREVER), the v1 `email` comms_external row is missing from BootRegistry, the
+mattermost row carries only half of v1's capabilities, and the health/services
+observed-map deviates from v1's probe-existence rule (health.py:45-50: observed
+rides rows whose handler HAS .probe — never health()).
+
+- **R9-c1** ChromaMemory production leg: with CHROMA_URL configured and no
+  injected transport, Health() performs the real request (GET /api/v2/heartbeat,
+  Bearer-when-token, Content-Type json, 5s timeout per CHROMA_TIMEOUT_SECONDS
+  default), v1 status normalization unchanged. Boot registry row state flips
+  qualified on {"online": true}. — TestChromaProbeLeg (httptest heartbeat).
+- **R9-c2** InfraProvider production legs: GET transport (4s, Bearer-when-token)
+  for health/invoke; POST transport (30s, CHAT_TIMEOUT_SECONDS) for chat.
+  litellm probe = GET /health/liveliness, 200 ⇒ online, body never parsed —
+  the other 7 infra providers lose their Probe (v1: no probe method). Alias
+  ladders LITELLM_URL|LITELLM_API_URL, LITELLM_TOKEN|LITELLM_API_KEY; model
+  ladder payload.model→LITELLM_MODEL→glm-5.3-flash (infra.py:229). —
+  TestLitellmProbeLeg, TestInfraCandidateParity (odoo with a live /health stays
+  candidate: no probe = no promotion).
+- **R9-c3** row-set parity: BootRegistry reaches the v1 17-row shape — ADD the
+  missing `email` row (comms_external, implementation external, endpoint nil ⇒
+  configured false, capabilities [email.compose, email.send], priority 10, no
+  probe — candidate forever per comms.py:118-128) and FIX mattermost
+  capabilities to [comm.post, comm.notify] (comms.py:32). — services battery
+  row-count + by-ID rows.
+- **R9-c4** observed parity vs health.py:45-50 (probe EXISTENCE, not health()):
+  mattermost joins the per-call probes map when configured (real urllib parity);
+  chromadb and litellm emit observed NULL (no .probe on the handler). — services
+  battery assertions.
+- **R9-c5** Cross-language golden: the full /api/v1/health/services body for
+  the same synthetic env (no external endpoints, no DASHBOARD_PASSWORD,
+  PIXEL_API_TOKEN shared) compared row-by-row against live v1.8.2 via uv run
+  (create_app → TestClient health/services) — sorted 17-row DeepEqual by id.
+  — TestServicesGoldenPython.
+- **R9-c6** Live-socket production-env probe: APP_ENV=production boot, no
+  external envs — every external row candidate with v1 configured flags;
+  recorded in the evidence log (server killed after).
