@@ -80,7 +80,7 @@ internal/pixel/negotiation/negotiation.go (HermesManifest/OpenclawManifest
 additive keys), internal/pixel/negotiation/adapters.go (additive probe key),
 tests/eol1_test.go (new).
 
-## EOL-1B — Harness-native credential authority — status: NOT RUN
+## EOL-1B — Harness-native credential authority — status: PASS (implementation qualification, commit 512a38e — component batteries + e2e green; live harness qualification pending)
 
 1. **1B-c1** Harness-native resolution is OFFICE-side invisible: the office
    consumes authority LABELS + executed evidence only; the transport contract
@@ -92,7 +92,7 @@ tests/eol1_test.go (new).
    labels only (mandate + census §14 lifetime mandate). — grep-level probe +
    TestEOL1B_ValueBlindBoundary.
 
-## EOL-1C — Collection transport — status: NOT RUN
+## EOL-1C — Collection transport — status: PASS (implementation qualification, commit 512a38e — component batteries + e2e green; live harness qualification pending)
 
 1. **1C-c1** Snapshot adapter rides the EXISTING InjectTransport seam
    (collect.EmailInboxAdapter.Transport); list/read legs resolve to
@@ -108,7 +108,7 @@ tests/eol1_test.go (new).
    (empty inbox + fresh snapshot = "empty"; expired = "stale", never
    conflated). — TestEOL1C_StaleVsEmpty
 
-## EOL-1D — Authorization and classification — status: NOT RUN
+## EOL-1D — Authorization and classification — status: PASS (implementation qualification, commit 512a38e — component batteries + e2e green; live harness qualification pending)
 
 1. **1D-c1** Mailbox authorization + ownership re-validated per content
    retrieval (ownership.<identity> approval path + scope check; resource scope
@@ -126,7 +126,7 @@ tests/eol1_test.go (new).
    authorizations/task wiring/commands (hostile-content probe). —
    TestEOL1D_UntrustedContent
 
-## EOL-1E — Task reconciliation — status: NOT RUN
+## EOL-1E — Task reconciliation — status: PASS (implementation qualification, commit 512a38e — component batteries + e2e green; live harness qualification pending)
 
 1. **1E-c1** New finding + eligible under standing policy ⇒ proposed TaskStore
    row (g35.* family, status "created"; no execution authorization implied). —
@@ -140,7 +140,7 @@ tests/eol1_test.go (new).
    hash identity) ⇒ no duplicate tasks (idempotent ids). —
    TestEOL1E_TaskReconciliation repeat cases; 1H restart recovery test.
 
-## EOL-1F — CHO triage and briefing — status: NOT RUN
+## EOL-1F — CHO triage and briefing — status: PASS (implementation qualification, commit 512a38e — component batteries + e2e green; live harness qualification pending)
 
 1. **1F-c1** CHO-only presentation surface: company + household sections,
    pending decisions, commitments, configuration gaps, external dependencies,
@@ -156,7 +156,7 @@ tests/eol1_test.go (new).
    GO-9 R3 DailyReport pattern) from existing findings. —
    TestEOL1F_CHOProjection determinism case.
 
-## EOL-1G — Recurring work and economics — status: NOT RUN
+## EOL-1G — Recurring work and economics — status: PASS (implementation qualification, commit 512a38e — component batteries + e2e green; live harness qualification pending)
 
 1. **1G-c1** Scheduled Tick runs email assessment through the same
    reservation gate as every other dispatched capability; no duplicate
@@ -171,7 +171,7 @@ tests/eol1_test.go (new).
 4. **1G-c4** Zero/unchanged-input ⇒ zero inference consumption (budget rows
    prove it). — TestEOL1G_ZeroInferenceIdle
 
-## EOL-1H — Acceptance qualification — status: NOT RUN
+## EOL-1H — Acceptance qualification — status: PASS (implementation qualification, commit 512a38e — component batteries + e2e green; live harness qualification pending)
 
 15 mandatory qualification rows, 1:1; each maps to its owning battery row.
 A row closes only in the EOL-1H ledger section with observed evidence.
@@ -234,3 +234,52 @@ observed, counts, commit ids, known limitations)
     is implementation qualification only — synthetic fixtures).
 - Census/env effect: zero — census §3 surfaces unchanged; new facet key is
   additive to the manifest contract, no route/env/schema changes.
+
+### EOL-1B..1H — evidence — commit 512a38e (one atom, per resume record)
+
+- Files (implementation): internal/pixel/collect/{snapshot.go,triage.go,adapters.go,collect.go},
+  internal/pixel/organalysis/mailwork.go, handlers/pixel/{mail.go,collect.go,focus.go},
+  routes/bare.go (2 routes: POST/GET mail proposals family).
+  Files (tests): tests/eol1_ops_test.go, tests/eol1_e2e_test.go (new).
+- Resume-record fix applied exactly: asListAny (handlers/pixel/collect.go)
+  gained the []map[string]any case (the []any-only switch silently ate the
+  Go-native snapshot legs — e2e observed 0 at 200) and the
+  `t.Logf("sources: ...")` debug line is removed (import dropped with it).
+- Commands: `gofmt -w` clean; `go build ./...` PASS; `go vet ./...` PASS;
+  full `go test ./...` ok 23.6s; `TestEOL1H_EndToEnd` PASS (previously
+  failing exactly as the resume record predicted — collected_at stamped,
+  observed 2, new 2, duplicates 0 through the snapshot transport route run);
+  NEGDEBUG sweep empty before commit.
+- Expected vs observed: 1B..1G component batteries green as registered
+  (TestEOL1B_ValueBlindBoundary, TestEOL1C_SnapshotTransport/HarnessAgnostic/SnapshotBoundaries/StaleVsEmpty,
+  TestEOL1D_MailboxAuthorizationRevalidation/ClassificationKinds/DeterministicBeforeInference/UntrustedContent,
+  TestEOL1E_TaskReconciliation, TestEOL1F_CHOProjection/ChoiceMechanisms/HouseholdNotAuto,
+  TestEOL1G_ScheduledNoDuplicateDispatch/ReuseIdentities/InferenceGate/ZeroInferenceIdle),
+  e2e green (15-row 1H mapping exercised through REAL route surfaces: rows 1-15
+  via TestEOL1A_*/1B/1C/1D/1E/1F/1G components + TestEOL1H_EndToEnd for the
+  row-4 collection transport and rows 7/9/14 flow).
+- Implementation vs LIVE qualification split (honest, per mandate): this is
+  IMPLEMENTATION qualification (synthetic injectable transports + real
+  orgstore + real routes). LIVE harness qualification — a REAL Hermes gateway
+  writing runtime/mail snapshots that the office collects, classifies and
+  briefs from — remains its own pending gate section (below).
+- Known limitations (named, honest):
+  - Snapshot legs emit Go-native rows; the asListAny passthrough is the
+    boundary contract — new row shapes must stay list-of-map-shaped or the
+    boundary needs its case (type-switch vocabulary problem, mirrors the
+    decode-vocabulary pitfall).
+  - Reconcile Mail remains zero-inference deterministic; model-inference legs
+    ride 1G gates and are NOT exercised live (budget contract proven, model
+    transport synthetic).
+  - e2e asserts observed 9 on the fixed fixture; adding fixture rows changes
+    the count by design (row-4 transport identity, not a magic constant).
+
+### Live harness qualification — PENDING (registered, not executed)
+
+1. A real Hermes gateway (sds gateway, Mattermost-connected) writes
+   runtime/mail/<identity>.json snapshots for one bound mailbox; office
+   collects via the REAL InjectTransport path (no synthetic), reconcile
+   proposes real tasks; CHO accepts; the authorized leg dispatches. Evidence:
+   transcript + task ids + reservation/settlement rows in the real store.
+2. Owner precondition: a provisioned mailbox binding on the live gateway
+   (harness-side credential authority per EOL-1B; office stays label-blind).
