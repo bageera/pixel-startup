@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"app/internal/pixel/negotiation"
 	"app/internal/pixel/orgstore"
 )
 
@@ -105,6 +107,24 @@ func BootRegistry(db *orgstore.DB) *Registry {
 	openclawEndpoint := envOr("OPENCLAW_GATEWAY_URL",
 		"http://127.0.0.1:18789") // openclaw.py:51 default; rstrip parity
 	openclawEndpoint = strings.TrimRight(openclawEndpoint, "/")
+	hermesAdapter := negotiation.NewHermesFromEnv()
+	var hermesEndpoint string
+	var hermesProbe func() map[string]any
+	if hermesAdapter != nil {
+		hermesEndpoint = hermesAdapter.Home
+		hermesProbe = hermesAdapter.Probe
+	} else {
+		// v1 endpoint is ALWAYS the home str (str(adapter.home)); no home
+		// reachable here → default path, honest offline probe.
+		base := os.Getenv("HERMES_HOME")
+		if base == "" {
+			if hd, err := os.UserHomeDir(); err == nil {
+				base = hd
+			}
+		}
+		hermesEndpoint = filepath.Join(base, ".hermes")
+		hermesProbe = func() map[string]any { return map[string]any{"online": false} }
+	}
 	mattermost := NegotiationMattermostProbe()
 	rows := []Provider{
 		{ID: "pixel_office_js", Category: CatOperationalPersistence,
@@ -138,8 +158,8 @@ func BootRegistry(db *orgstore.DB) *Registry {
 			Configured: os.Getenv("MATTERMOST_URL") != "" && os.Getenv("MATTERMOST_TOKEN") != "",
 			Probe:      mattermost},
 		{ID: "openclaw_gateway", Category: CatAgentHarness,
-			// implementation "python" is the v1 row's byte DATA (state() must
-			// stay candidate; comms_email_read precedent) — not a language
+			// implementation "python" is the v1 row's byte DATA (state()
+			// stays candidate; comms_email_read precedent) — not a language
 			// claim. Endpoint non-nil ⇒ configured, like v1 (openclaw.py:51
 			// defaults); NO boot probe: v1 emits observed null and never
 			// qualifies this row (live rows BLOCKED on host, G7).
@@ -148,6 +168,16 @@ func BootRegistry(db *orgstore.DB) *Registry {
 			Capabilities: []string{"gateway.health", "agent.discovery",
 				"task.submit", "task.result"},
 			Priority: 10, Configured: true},
+		{ID: "hermes_home", Category: CatAgentHarness,
+			// v1 _register_hermes (main.py:486): endpoint = str(home) —
+			// ALWAYS set ⇒ configured true; state promoted to qualified ONLY
+			// on probe evidence (gateway running / live sessions), same gate
+			// the negotiation manifests already ride (shared adapter).
+			Implementation: "python",
+			Endpoint:       &hermesEndpoint,
+			Capabilities: []string{"gateway.health", "session.status",
+				"profile.discovery"},
+			Priority: 10, Configured: true, Probe: hermesProbe},
 		{ID: "comms_email_read", Category: CatCommsExternal, Implementation: "python",
 			Capabilities: []string{"email.check", "email.read"}, Priority: 10,
 			Configured: envOr("EMAIL_IMAP_HOST", "") != "",

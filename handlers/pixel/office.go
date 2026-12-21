@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"app/internal/pixel/negotiation"
+
 	"app/internal/pixel/office"
 
 	web "go.laravel.com/web"
@@ -30,6 +32,9 @@ func HealthServices(r *web.Request) *web.Response {
 		probes["chromadb"] = office.NewChromaMemory(envOS("CHROMA_URL"),
 			envOS("CHROMA_API_TOKEN"), envOS("CHROMA_EMBED_URL"),
 			envOS("CHROMA_EMBED_MODEL")).Health()
+	}
+	if ha := negotiation.NewHermesFromEnv(); ha != nil {
+		probes["hermes_home"] = ha.Probe() // v1: observed = handler.probe() per call
 	}
 	if envOS("MINIO_ENDPOINT") != "" && envOS("MINIO_ACCESS_KEY") != "" &&
 		envOS("MINIO_SECRET_KEY") != "" {

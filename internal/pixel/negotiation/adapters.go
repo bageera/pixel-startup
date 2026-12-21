@@ -272,6 +272,20 @@ func newHermesFromEnv() *HermesHomeAdapter {
 	return &HermesHomeAdapter{Home: home}
 }
 
+// NewHermesFromEnv is the shared-constructor seam for the office boot
+// registry row (R8, docs/GO-8.md) — same adapter the negotiation manifests
+// probe; nil means no home is reachable (honest offline row).
+func NewHermesFromEnv() *HermesHomeAdapter { return newHermesFromEnv() }
+
+// alive(): v1 hermes.py:41-52 — Docker-VM pid liveness is noise, so
+// PIXEL_HERMES_LIVENESS=file trusts the lease/gateway files as evidence.
+func (h *HermesHomeAdapter) alive(pid any) bool {
+	if os.Getenv("PIXEL_HERMES_LIVENESS") == "file" {
+		return true
+	}
+	return pidAlive(pid)
+}
+
 func expandHome(p string) string {
 	if strings.HasPrefix(p, "~") || !filepath.IsAbs(p) {
 		home, _ := os.UserHomeDir()
@@ -310,7 +324,7 @@ func (h *HermesHomeAdapter) Probe() map[string]any {
 	entries := asList(sessions["entries"])
 	for _, raw := range entries {
 		e, ok := raw.(map[string]any)
-		if !ok || !pidAlive(e["pid"]) {
+		if !ok || !h.alive(e["pid"]) {
 			continue
 		}
 		liveSessions = append(liveSessions, map[string]any{
@@ -320,7 +334,7 @@ func (h *HermesHomeAdapter) Probe() map[string]any {
 	}
 	gatewayRunning := gatewayFile != nil &&
 		asStrI(gatewayFile["gateway_state"]) == "running" &&
-		pidAlive(gatewayFile["pid"])
+		h.alive(gatewayFile["pid"])
 	platforms := []string{}
 	ops := map[string]any{}
 	scopes := map[string]any{}
