@@ -7,6 +7,7 @@ package pixel
 // generic 403 envelope — nothing sensitive is echoed.
 
 import (
+	"os"
 	"fmt"
 	"regexp"
 	"strings"
@@ -82,6 +83,14 @@ func httpEnvelope(status int, message string) *web.Response {
 }
 
 // DelegationAuth returns "" (denied) or the v1 require_auth method.
+func choIdentity() string {
+	v := strings.TrimSpace(os.Getenv("CHO_IDENTITY"))
+	if v == "" {
+		return "owner.session"
+	}
+	return v
+}
+
 func delegationAuth(r *web.Request) (string, bool) {
 	return pixelauth.LoadSettings().RequireAuth(r.BearerToken(), r.CookieValue(pixelauth.CookieName))
 }
@@ -144,7 +153,7 @@ func DelegationReview(r *web.Request) *web.Response {
 		Decision string `json:"decision"`
 	}
 	_ = r.JSONInto(&body)
-	decidedBy := "owner.session"
+	decidedBy := choIdentity()
 	out, err := rt.Flow.Review(r.PathValue("task_id"), body.Decision, decidedBy)
 	if err != nil {
 		if isDelegationFailure(err) {

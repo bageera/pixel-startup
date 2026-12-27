@@ -21,6 +21,15 @@ import (
 
 const bootstrapDiscoverStep = 2
 
+// identity returns the configured CHO identity for approval attribution.
+func identity() string {
+	v := strings.TrimSpace(os.Getenv("CHO_IDENTITY"))
+	if v == "" {
+		return "owner"
+	}
+	return v
+}
+
 func nowISO() string { return negotiation.NowISO() }
 
 // OwnershipCurrent is F3: the recorded-and-valid owner scope of a resource.
@@ -67,7 +76,7 @@ func OwnershipCorrection(db *orgstore.DB, resource, newScope string, audit bool)
 	if approvedRef(db, capability) != "" {
 		_, _ = capexec.RevokeCapabilityApproval(db, capability, old)
 	}
-	ref, err := capexec.GrantCapabilityApproval(db, capability, newScope, "owner")
+	ref, err := capexec.GrantCapabilityApproval(db, capability, newScope, identity())
 	if err != nil {
 		return ""
 	}
