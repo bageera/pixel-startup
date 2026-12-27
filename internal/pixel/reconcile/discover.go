@@ -7,6 +7,7 @@ package reconcile
 // and capexec's approval verbs (already GO-2 qualified).
 
 import (
+	"os"
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
