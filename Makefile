@@ -25,7 +25,6 @@ endif
 	@grep -q "^DASHBOARD_PASSWORD=" .env 2>/dev/null || echo "note: without DASHBOARD_PASSWORD the backend refuses to boot"
 	@$(MAKE) --no-print-directory pixelnet
 	@$(MAKE) minio >/dev/null 2>&1 || echo "minio sidecar not started (run `make minio` to see why)"
-	docker build -q -f Dockerfile.python -t $(IMAGE):latest .
 	-docker stop $(IMAGE)
 	-docker rm $(IMAGE)
 	docker run -d --name $(IMAGE) \

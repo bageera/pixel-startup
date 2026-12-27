@@ -7,24 +7,24 @@ user-visible changes only, [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Security hygiene (dependabot remediation)
 
-- **Retired the v1 Python compat tree from ** — 
-  (63 files), ,  and  leave the
-  default branch; the  tag keeps the full tree and the
-   workflow keeps publishing v1 backend images from 
+- **Retired the v1 Python compat tree from `main`** — `src/pixel_startup/`
+  (63 files), `pyproject.toml`, `uv.lock` and `Dockerfile.python` leave the
+  default branch; the `v1.8.2` tag keeps the full tree and the
+  `python-image` workflow keeps publishing v1 backend images from `v1.*`
   tags (trigger unchanged). Closes the pip alert class from Dependabot; the
   deployed Go v2 runtime is unaffected (single static binary + prebuilt
   assets — no Python or npm dependencies in the running image).
-- **Added ** — ecosystems: npm (root), npm
-  (), gomod, github-actions; weekly schedule with grouped
+- **Added `.github/dependabot.yml`** — ecosystems: npm (root), npm
+  (`frontend/`), gomod, github-actions; weekly schedule with grouped
   minor/patch PRs so future alerts arrive batched.
-- **Refreshed npm lockfiles** (root and ) via
+- **Refreshed npm lockfiles** (root and `frontend/package-lock.json`) via
   registry resolution only; leftover version-bound alerts will resolve as
   grouped Dependabot PRs on top of this.
 - Exposure note: the open alert set (1 critical / 3 high / 6 moderate /
-  25 low) maps to build- and dev-context manifests; CI
-   trivy gate
+  25 low) maps to build- and dev-context manifests; CI trivy
   (fixable HIGH/CRITICAL + secrets) already blocks image pushes
   independent of Dependabot.
+
 ### OpenClaw gap table (docs/GO-8.md R7–R10) — v1-parity health registry + live mailbox
 
 - **OpenClaw gateway rides the office health registry for real** (R7): the
