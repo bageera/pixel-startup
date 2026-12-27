@@ -130,7 +130,7 @@ func DelegationPlan(r *web.Request) *web.Response {
 func notifyPlan(p *capexec.Provider, info map[string]any) map[string]any {
 	defer func() { _ = recover() }()
 	resp := p.Handler.Invoke("comm.post", map[string]any{
-		"channel":        "",
+		"channel":        strings.TrimSpace(os.Getenv("MATTERMOST_NOTIFY_CHANNEL")),
 		"text":           fmt.Sprintf("Plan review requested: %v — approve in the office.", info["task_id"]),
 		"correlation_id": fmt.Sprintf("plan.%v", info["task_id"]),
 	})
