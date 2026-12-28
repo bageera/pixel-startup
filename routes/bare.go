@@ -90,4 +90,7 @@ func Bare(route *routing.Router, _ *config.Config) {
 	// GO-8 route family (docs/GO-8.md R6): the office focus surface
 	route.Get("/api/v1/org/focus", pixelapi.OrgFocus)
 	route.Post("/api/v1/org/focus/{item_id}/accept", pixelapi.OrgFocusAccept)
+	// GO-AI route family: LiteLLM/OpenClaw gateway status + chat
+	route.Get("/api/ai/status", pixelapi.AIStatus)
+	route.Post("/api/ai/chat", pixelapi.AIChat)
 }

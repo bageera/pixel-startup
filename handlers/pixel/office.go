@@ -25,7 +25,7 @@ func HealthServices(r *web.Request) *web.Response {
 	db := co()
 	reg := office.BootRegistry(db)
 	probes := map[string]map[string]any{}
-	probes["comms_email_read"] = map[string]any{"online": false} // synthetic-only transport: honest offline
+	probes["comms_email_read"] = office.AdapterProbe()
 	if envOS("CHROMA_URL") != "" {
 		probes["chromadb"] = office.NewChromaMemory(envOS("CHROMA_URL"),
 			envOS("CHROMA_API_TOKEN"), envOS("CHROMA_EMBED_URL"),

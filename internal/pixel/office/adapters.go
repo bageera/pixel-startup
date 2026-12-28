@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"sort"
@@ -69,9 +70,39 @@ func (c *ChromaMemory) EmbedConfigured() bool {
 
 const tenantBase = "/api/v2/tenants/default_tenant/databases/default_database"
 
+func (c *ChromaMemory) realChromaTransport(base, token string) ChromaTransport {
+	return func(method, path, body string) (int, string, error) {
+		client := &http.Client{Timeout: c.Timeout}
+		if c.Timeout == 0 {
+			client.Timeout = 5 * time.Second
+		}
+		var bodyReader io.Reader
+		if body != "" {
+			bodyReader = strings.NewReader(body)
+		}
+		req, err := http.NewRequest(method, base+path, bodyReader)
+		if err != nil {
+			return 0, "", err
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, "", err
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		return resp.StatusCode, string(b), nil
+	}
+}
+
 func (c *ChromaMemory) send(transport ChromaTransport, base, method, path, body string) (string, error) {
 	if transport == nil {
-		return "", Unavailable("%s transport absent", strings.TrimPrefix(base, "http"))
+		transport = c.realChromaTransport(base, c.Token)
 	}
 	status, raw, err := transport(method, path, body)
 	if err != nil {
@@ -301,9 +332,12 @@ type InfraProvider struct {
 	Capabilities []string
 	BaseURL      string
 	Token        string
-	Client       InfraTransport // nil = production honest-unavailable
+	Client       InfraTransport // injectable; nil uses a real net/http client
 	Model        string
-	liveHTTP     bool // production leg for probes when configured (v1 parity)
+	probePath    string
+	probeHeaders map[string]string
+	probeAcceptAuthErrors bool
+	ProbeFunc    func() map[string]any
 }
 
 func (p *InfraProvider) Configured() bool { return p.BaseURL != "" }
@@ -330,18 +364,56 @@ func sortedKeys(m map[string]any) []string {
 	return keys
 }
 
-func (p *InfraProvider) httpGet(path string) (int, string, error) {
-	if p.Client != nil {
-		return p.Client("GET", p.BaseURL+path, p.Token, "")
+func (p *InfraProvider) probePathOrDefault() string {
+	if p.probePath != "" {
+		return p.probePath
 	}
-	return 0, "", Unavailable("%s has no live transport", p.ProviderID)
+	return "/health"
+}
+
+func (p *InfraProvider) httpDo(method, path, body string, headers map[string]string) (int, string, error) {
+	if p.Client != nil {
+		return p.Client(method, p.BaseURL+path, p.Token, body)
+	}
+	if !p.Configured() {
+		return 0, "", Unavailable("%s not configured; live rows BLOCKED", p.ProviderID)
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	var bodyReader io.Reader
+	if body != "" {
+		bodyReader = strings.NewReader(body)
+	}
+	req, err := http.NewRequest(method, p.BaseURL+path, bodyReader)
+	if err != nil {
+		return 0, "", err
+	}
+	if p.Token != "" && headers == nil {
+		req.Header.Set("Authorization", "Bearer "+p.Token)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, "", Unavailable("%s unreachable", p.ProviderID)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, string(b), nil
+}
+
+func (p *InfraProvider) httpGet(path string) (int, string, error) {
+	return p.httpDo("GET", path, "", nil)
 }
 
 func (p *InfraProvider) Health() map[string]any {
 	if !p.Configured() {
 		return map[string]any{"online": false, "error": p.ProviderID + " not configured; live rows BLOCKED"}
 	}
-	status, raw, err := p.httpGet("/health")
+	status, raw, err := p.httpDo("GET", p.probePathOrDefault(), "", p.probeHeaders)
 	if err != nil {
 		return map[string]any{"online": false, "error": err.Error()}
 	}
@@ -352,11 +424,20 @@ func (p *InfraProvider) Probe() map[string]any {
 	if !p.Configured() {
 		return map[string]any{"online": false, "error": "not configured"}
 	}
-	status, _, err := p.httpGet("/health")
+	if p.ProbeFunc != nil {
+		return p.ProbeFunc()
+	}
+	status, raw, err := p.httpDo("GET", p.probePathOrDefault(), "", p.probeHeaders)
 	if err != nil {
 		return map[string]any{"online": false, "error": err.Error()}
 	}
-	return map[string]any{"online": status == 200}
+	online := status == 200 || (p.probeAcceptAuthErrors && (status == 401 || status == 403))
+	out := map[string]any{"online": online}
+	if !online {
+		out["status"] = status
+		out["body"] = strings.TrimSpace(raw)
+	}
+	return out
 }
 
 func (p *InfraProvider) normalize(status int, raw string) (string, error) {
@@ -414,6 +495,14 @@ func (p *InfraProvider) Chat(payload map[string]any) map[string]any {
 		return map[string]any{"error": fmt.Sprintf("%s not configured; live rows BLOCKED", p.ProviderID)}
 	}
 	messages, _ := payload["messages"].([]any)
+	if messages == nil {
+		if typed, ok := payload["messages"].([]map[string]any); ok {
+			messages = make([]any, len(typed))
+			for i, m := range typed {
+				messages[i] = m
+			}
+		}
+	}
 	valid := len(messages) > 0
 	for _, m := range messages {
 		mm, _ := m.(map[string]any)
@@ -443,16 +532,7 @@ func (p *InfraProvider) Chat(payload map[string]any) map[string]any {
 		body += fmt.Sprintf(`,"max_tokens":%d`, int64(v))
 	}
 	body += "}"
-	var (
-		status int
-		raw    string
-		err    error
-	)
-	if p.Client != nil {
-		status, raw, err = p.Client("POST", p.BaseURL+"/v1/chat/completions", p.Token, body)
-	} else {
-		return map[string]any{"error": fmt.Sprintf("%s has no live transport", p.ProviderID)}
-	}
+	status, raw, err := p.httpDo("POST", "/v1/chat/completions", body, nil)
 	if err != nil {
 		return map[string]any{"error": fmt.Sprintf("%s unreachable", p.ProviderID)}
 	}
@@ -493,7 +573,7 @@ func InfraProviders() []*InfraProvider {
 			Token:   os.Getenv(tokenEnv)}
 	}
 	_ = http.StatusOK
-	return []*InfraProvider{
+	providers := []*InfraProvider{
 		p("odoo", []string{"customer.lookup", "projects.list", "invoice.status", "tasks.list"}, "ODOO_URL", "ODOO_API_KEY"),
 		p("homeassistant", []string{"entity.status", "device.availability", "sensor.read"}, "HOMEASSISTANT_URL", "HOMEASSISTANT_TOKEN"),
 		p("rundeck", []string{"jobs.discover", "execution.status", "job.metadata"}, "RUNDECK_URL", "RUNDECK_TOKEN"),
@@ -502,7 +582,24 @@ func InfraProviders() []*InfraProvider {
 		p("freshrss", []string{"feeds.list", "unread.summaries", "feed.meta"}, "FRESHRSS_URL", "FRESHRSS_TOKEN"),
 		p("litellm", []string{"health.read", "models.discover", "chat.completions"}, "LITELLM_URL", "LITELLM_TOKEN"),
 		p("calendar", []string{"events.list"}, "CALENDAR_URL", "CALENDAR_TOKEN"),
+		p("openclaw_gateway", []string{"health.read", "models.discover", "chat.completions"}, "OPENCLAW_GATEWAY_URL", "OPENCLAW_GATEWAY_TOKEN"),
 	}
+	for _, pr := range providers {
+		switch pr.ProviderID {
+		case "odoo":
+			pr.probePath = "/web/login"
+			pr.probeHeaders = map[string]string{} // no auth header for /web/login
+		case "openclaw_gateway":
+			pr.probePath = "/v1/models"
+			// default Authorization: Bearer is added by httpDo when headers == nil
+			pr.probeAcceptAuthErrors = true
+		case "rundeck":
+			pr.probePath = "/api/34/system/info"
+			pr.probeHeaders = map[string]string{"X-Rundeck-Auth-Token": pr.Token}
+			pr.probeAcceptAuthErrors = true
+		}
+	}
+	return providers
 }
 
 // ---- MinIO (R7) ----

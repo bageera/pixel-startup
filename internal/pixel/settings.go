@@ -10,10 +10,18 @@ import (
 
 // AppName and AppVersion pin the v1 /api/v1/version contract
 // ({"name":"pixel-startup","version":<digit-led>}).
-const (
-	AppName    = "pixel-startup"
-	AppVersion = "0.0.0+local"
-)
+// AppName pins the v1 /api/v1/version name.
+const AppName = "pixel-startup"
+
+// AppVersion is the default build version; the linker or main() can override
+// it via SetAppVersion. It is a var so that -X main.Version + a setter can
+// inject a release tag at build time.
+var AppVersion = "0.0.0+local"
+
+// SetAppVersion overrides the build-time version value.
+func SetAppVersion(v string) {
+	AppVersion = v
+}
 
 // Settings is the env-backed parity slice of v1 Settings (config.py). v1
 // reads boot-time state; the slice reads per-request env (behaviorally
