@@ -5,6 +5,7 @@ package office
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"app/internal/pixel/collect"
 	"app/internal/pixel/negotiation"
 	"app/internal/pixel/orgstore"
 )
@@ -187,14 +187,13 @@ func BootRegistry(db *orgstore.DB) *Registry {
 			Capabilities: []string{"email.check", "email.read"}, Priority: 10,
 			Configured: envOr("EMAIL_IMAP_HOST", "") != "",
 			Probe: func() map[string]any {
-				// v1 inbox probe: real LOGIN evidence when the env ladder is
-				// provisioned; nil (raise ⇒ observed null) when unconfigured.
-				return (&collect.EmailInboxAdapter{}).Probe()
+				return AdapterProbe()
 			}},
 	}
 	for _, p := range InfraProviders() {
 		cat := CatActivityReporting
-		if p.ProviderID == "grafana" || p.ProviderID == "litellm" || p.ProviderID == "calendar" {
+		if p.ProviderID == "openclaw_gateway" {
+		} else if p.ProviderID == "grafana" || p.ProviderID == "litellm" || p.ProviderID == "calendar" {
 			cat = CatMonitoring
 		} else if p.ProviderID == "rundeck" || p.ProviderID == "github" {
 			cat = CatAutomation
@@ -222,9 +221,19 @@ func envOr(key, def string) string {
 	return def
 }
 
-func adapterProbe() map[string]any {
-	// comms_email_read probe: presence-based honest offline (v1 probe()).
-	return map[string]any{"online": false}
+func AdapterProbe() map[string]any {
+	host := os.Getenv("EMAIL_IMAP_HOST")
+	if host == "" {
+		return map[string]any{"online": false, "error": "EMAIL_IMAP_HOST not configured"}
+	}
+	port := envOr("EMAIL_IMAP_PORT", "993")
+	addr := net.JoinHostPort(host, port)
+	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		return map[string]any{"online": false, "error": err.Error()}
+	}
+	_ = conn.Close()
+	return map[string]any{"online": true}
 }
 
 // SyncProviderRecords is sync_provider_records (upsert-only).

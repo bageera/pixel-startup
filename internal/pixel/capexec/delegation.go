@@ -611,7 +611,7 @@ var Manifest = map[string]any{
 	"email.classify": map[string]any{"owner": "openclaw", "scopes": []string{"mail.read"},
 		"approval": nil, "reporting": nil,
 		"note": "Runs in the harness; Pixel receives only the proposed organizational action."},
-	"messaging.post": map[string]any{"owner": "openclaw", "scopes": []string{"comms.post"},
+	"messaging.post": map[string]any{"owner": "pixel", "scopes": []string{"comms.post"},
 		"approval": nil, "reporting": "delivery status via gateway audit",
 		"note": "Harnesses use established channels; Pixel coordinates and observes."},
 	"memory.share": map[string]any{"owner": "pixel", "scopes": []string{"chroma.write"},
