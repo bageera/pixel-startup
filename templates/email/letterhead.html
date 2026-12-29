@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="x-apple-disable-message-reformatting">
+  <title>Nocturnal Inc — Office Report</title>
+  <!--[if mso]>
+  <noscript>
+    <xml>
+      <o:OfficeDocumentSettings xmlns:o="urn:schemas-microsoft-com:office:office">
+        <o:PixelsPerInch>96</o:PixelsPerInch>
+      </o:OfficeDocumentSettings>
+    </xml>
+  </noscript>
+  <![endif]-->
+</head>
+<body style="margin:0;padding:0;background-color:#f7f5f0;font-family:'Instrument Sans','Segoe UI',system-ui,-apple-system,sans-serif;color:#111844;">
+
+  <!-- Preheader (hidden preview text) -->
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
+    {{preheader}}
+  </div>
+
+  <!-- Outer wrapper -->
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f7f5f0;">
+    <tr>
+      <td align="center" style="padding:24px 16px;">
+
+        <!-- Main container: 600px wide -->
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(17,24,68,0.08);">
+
+          <!-- ============ HEADER ============ -->
+          <tr>
+            <td style="background-color:#111844;padding:28px 40px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="vertical-align:middle;">
+                    <img src="https://nocturnalinc.com/images/nocturnal/logo.png"
+                         alt="Nocturnal Inc"
+                         width="180"
+                         style="display:block;border:0;outline:none;text-decoration:none;max-width:180px;height:auto;filter:brightness(0) invert(1);">
+                  </td>
+                  <td align="right" style="vertical-align:middle;">
+                    <span style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#d9d5c9;font-weight:600;">
+                      Office Report
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- ============ ACCENT BAR ============ -->
+          <tr>
+            <td style="background-color:#4b5694;font-size:0;line-height:0;height:4px;">
+              &nbsp;
+            </td>
+          </tr>
+
+          <!-- ============ META BAR ============ -->
+          <tr>
+            <td style="background-color:#eef1f7;padding:16px 40px;border-bottom:1px solid #d9d5c9;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="font-size:12px;color:#4b5694;">
+                    <strong>From:</strong> Pixel Office &nbsp;·&nbsp;
+                    <strong>Date:</strong> {{date}} &nbsp;·&nbsp;
+                    <strong>Report:</strong> {{report_type}}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- ============ BODY ============ -->
+          <tr>
+            <td style="padding:36px 40px 24px 40px;">
+              <!-- Subject -->
+              <h1 style="margin:0 0 8px 0;font-size:22px;font-weight:700;color:#111844;line-height:1.3;">
+                {{subject}}
+              </h1>
+              <!-- Subtitle / summary line -->
+              <p style="margin:0 0 24px 0;font-size:14px;color:#4b5694;line-height:1.5;">
+                {{summary}}
+              </p>
+              <!-- Divider -->
+              <hr style="border:0;border-top:1px solid #eef1f7;margin:0 0 24px 0;">
+              <!-- Content body -->
+              <div style="font-size:14px;line-height:1.65;color:#111844;">
+                {{body}}
+              </div>
+            </td>
+          </tr>
+
+          <!-- ============ CALL TO ACTION (optional) ============ -->
+          <tr>
+            <td style="padding:0 40px 32px 40px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" style="{{cta_visibility}}">
+                <tr>
+                  <td align="center" style="background-color:#4b5694;border-radius:6px;">
+                    <a href="{{cta_url}}"
+                       style="display:inline-block;padding:12px 28px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">
+                      {{cta_label}}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- ============ FOOTER ============ -->
+          <tr>
+            <td style="background-color:#111844;padding:24px 40px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="vertical-align:top;">
+                    <p style="margin:0 0 4px 0;font-size:13px;font-weight:600;color:#ffffff;">
+                      Nocturnal Inc
+                    </p>
+                    <p style="margin:0 0 8px 0;font-size:11px;color:#d9d5c9;line-height:1.5;">
+                      Digital platforms built for reliability, security, and scale.
+                    </p>
+                    <p style="margin:0;font-size:11px;color:#d9d5c9;line-height:1.6;">
+                      <a href="mailto:support@nocturnalinc.com" style="color:#d9d5c9;text-decoration:none;">support@nocturnalinc.com</a>
+                      &nbsp;·&nbsp;
+                      <a href="https://nocturnalinc.com" style="color:#d9d5c9;text-decoration:none;">nocturnalinc.com</a>
+                    </p>
+                  </td>
+                  <td align="right" style="vertical-align:top;">
+                    <p style="margin:0;font-size:10px;color:#d9d5c9;line-height:1.6;text-align:right;">
+                      &copy; 2026 Nocturnal Inc<br>
+                      All rights reserved.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- ============ FOOTER LINKS ============ -->
+          <tr>
+            <td style="background-color:#0e1438;padding:12px 40px;text-align:center;">
+              <p style="margin:0;font-size:10px;color:#d9d5c9;">
+                <a href="https://nocturnalinc.com/privacy" style="color:#d9d5c9;text-decoration:none;">Privacy</a>
+                &nbsp;·&nbsp;
+                <a href="https://nocturnalinc.com/terms" style="color:#d9d5c9;text-decoration:none;">Terms</a>
+                &nbsp;·&nbsp;
+                <a href="https://nocturnalinc.com/contact" style="color:#d9d5c9;text-decoration:none;">Contact</a>
+                &nbsp;·&nbsp;
+                <a href="https://support.nocturnalinc.com" style="color:#d9d5c9;text-decoration:none;">Support</a>
+              </p>
+            </td>
+          </tr>
+
+        </table>
+        <!-- /Main container -->
+
+        <!-- Below-container note -->
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;">
+          <tr>
+            <td align="center" style="padding:16px 0 0 0;">
+              <p style="margin:0;font-size:11px;color:#999999;line-height:1.4;">
+                This report was generated by Pixel Office, an automated operations platform.<br>
+                Sent to {{recipient}} on {{date}}.
+              </p>
+            </td>
+          </tr>
+        </table>
+
+      </td>
+    </tr>
+  </table>
+  <!-- /Outer wrapper -->
+
+</body>
+</html>

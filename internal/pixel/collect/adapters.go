@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"app/internal/pixel/comms"
 )
 
 // accountRow is the node `email.js` parity table: every id keeps its env
@@ -40,6 +41,7 @@ var accounts = []accountRow{
 	{"notification", "notifications", "EMAIL_PASS_NOTIFICATION"},
 	{"openproject", "services", "EMAIL_PASS_OPENPROJECT"},
 	{"filtering", "filtering", "EMAIL_PASS_NOCTURNALPOST"},
+	{"jb", "owner", "EMAIL_JB_PASSWORD"},
 }
 
 func envOr(key string) string { return strings.TrimSpace(os.Getenv(key)) }
@@ -107,6 +109,9 @@ func (a *EmailInboxAdapter) AccountMeta(accountID string) map[string]any {
 		address := accountID + "@" + domain
 		if accountID == "owner" && owner != "" {
 			address = owner
+		}
+		if accountID == "jb" {
+			address = envOr("EMAIL_JB_ADDRESS")
 		}
 		pwd := envOr(acc.envKey)
 		if accountID == "owner" && pwd == "" {
@@ -479,8 +484,40 @@ func (e *EmailAdapter) Invoke(operation string, payload map[string]any) (map[str
 		for _, r := range asList(payload["recipients"]) {
 			recips = append(recips, asString(r))
 		}
-		return e.ComposeDraft(recips, asString(payload["subject"]),
-			asString(payload["body"]), attachmentList(payload["attachments"]))
+		rawBody := asString(payload["body"])
+		// Apply Nocturnal Inc letterhead (feat/email-letterhead)
+		reportType := asString(payload["report_type"])
+		summary := asString(payload["summary"])
+		if reportType == "" {
+			reportType = "Office Report"
+		}
+		if summary == "" {
+			summary = asString(payload["subject"])
+		}
+		recipient := ""
+		if len(recips) > 0 {
+			recipient = recips[0]
+		}
+		var cta *comms.CTA
+		if asString(payload["cta_url"]) != "" {
+			cta = &comms.CTA{
+				URL:   asString(payload["cta_url"]),
+				Label: asString(payload["cta_label"]),
+			}
+		}
+		bodyHTML, bodyText := comms.ComposeWithLetterhead(
+			asString(payload["subject"]), summary, rawBody, reportType, recipient, cta)
+		// ComposeDraft gets the letterhead-wrapped HTML as its body;
+		// text variant rides alongside for MIME multipart.
+		draft, err := e.ComposeDraft(recips, asString(payload["subject"]),
+			bodyHTML, attachmentList(payload["attachments"]))
+		if err != nil {
+			return nil, err
+		}
+		if draft != nil {
+			draft["body_text"] = bodyText
+		}
+		return draft, nil
 	case "email.send":
 		return e.Send(mapOf(payload["draft"]), mapOf(payload["approval"]))
 	default:
