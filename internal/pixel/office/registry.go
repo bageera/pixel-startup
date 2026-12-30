@@ -204,7 +204,7 @@ func BootRegistry(db *orgstore.DB) *Registry {
 		// evidence-gated promotion (candidate -> qualified on online:true).
 		// LiteLLM additionally has LivelinessProbe for /health/liveliness.
 		var probe func() map[string]any
-		if p.ProviderID == "litellm" && p.LivelinessProbe != nil {
+		if p.ProviderID == "litellm" {
 			probe = p.LivelinessProbe
 		} else {
 			probe = p.Probe
