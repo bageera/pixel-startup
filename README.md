@@ -42,3 +42,107 @@ analysis and route projection — with verified backwards-compatible SQLite.
 `PIXEL_API_TOKEN`, `DASHBOARD_PASSWORD`, `PIXEL_SESSION_SECRET`,
 `PIXEL_DATA_DIR`, `HERMES_HOME` — real values via secret / deployment env
 (`deploy/pixel-stack-go.yaml`, secret `pixel-secrets`).
+
+
+## Two-Layer Operation (Default vs. Adapter-Equipped)
+
+Pixel Startup runs in two layers. Layer 1 is the baseline; layer 2 activates
+per company at deploy time — no company-specific values ever live in source
+(URLs, tokens, names live only in env vars, k8s secrets, and pixel-config).
+
+### Layer 1 — Default deploy-and-run (no adapters)
+
+The office is fully functional as an organization with zero integration
+env vars. `go run .` (or the container) boots with:
+
+- Org store migrated, employees/tasks/capabilities/federation manifest live
+- Full API surface: `/api/v1/*`, `/healthz`, `/readyz`, dashboard
+- Every provider row present but `candidate` (registered, never verified)
+- Capability execution returns honest 403s; email legs return 503
+  "unconfigured"; comms/storage/automation adapters refuse — not silently,
+  with named reasons (no live-qualification-from-stubs)
+
+Use this layer for development, tests, and any company that only wants the
+organizational engine before wiring its services.
+
+### Layer 2 — Adapter-equipped deployment
+
+Provision env vars through secrets (`pixel-provider-keys`, `infra-creds`,
+`email-creds`, `litellm-key`) and restart the pod. Boot-time evidence probes
+fire per provider and promote `candidate → qualified` on `{"online": true}`.
+Once qualified, the office operates its integrations:
+
+- **Email** — live IMAP collection across all configured accounts;
+  composition wraps the letterhead template; CHO-gated send
+- **Mattermost** — posts by channel ID against the channel allowlist
+- **Object storage** — bucket round-trips (S3-style, SigV4)
+- **Rundeck** — job discovery/status against the automation hub
+- **LLM / analysis** — LiteLLM-backed AI routes (`/api/ai/*`)
+
+## Workflow (tasks, delegation, approvals)
+
+1. **Dispatch** — `POST /api/v1/capabilities/execute` with `capability`,
+   `binding_id`, `employee_id`, `request_key` (idempotency; reuse replays
+   the old task), `scope` (must be in the capability's allowed scopes),
+   and a capability-specific `payload`.
+2. **Delegation gate** — `delegate.openclaw.task` creates a plan; owner
+   reviews via `/api/v1/delegate/{task_id}/plan|review|result`; plan-review
+   notifications post to `MATTERMOST_NOTIFY_CHANNEL`; execution is
+   asynchronous until the harness reports a result row.
+3. **Approvals** — CHO-gated capabilities (`email.send`,
+   `synthetic.restricted.write`, `vault.credential.op`) require an approved
+   row in `capability_approvals` (attribution via `CHO_IDENTITY`).
+   Read-only capabilities execute without approval.
+4. **Reconcile** — `/api/v1/tasks/{id}/reconcile` handles known native
+   states; unknown states must be cleaned at the DB (the queue API is
+   authoritative for fresh task state).
+
+## Communication
+
+- **Federation ownership** (federation manifest): `email.send` and
+  `email.classify` are `openclaw`-owned (harness does retrieval/parse/draft/
+  delivery; Pixel receives events + approvals). `messaging.post`
+  (→ `comm.post`) and `memory.share` are `pixel`-owned — the office
+  self-authorizes and routes outbound comms itself.
+- **`messaging.post` payload** — `{channel, text, correlation_id}`; channel
+  must be in `MATTERMOST_CHANNELS` (allowlist, posts by channel ID).
+- **`email.compose` payload** — `recipients[]`, `subject`, `body`, plus
+  `report_type` / `summary` / `cta_url` / `cta_label`, which feed the
+  branded letterhead wrapper (`internal/pixel/comms/letterhead.go`) before
+  draft creation; plain-text fallback travels alongside.
+- Plan-review and completion signals target `MATTERMOST_NOTIFY_CHANNEL`.
+
+## Onboarding
+
+**Employees (binding verification)** — one call per agent:
+
+```
+POST /api/v1/office/onboard
+{"employee_id": "employee.<name>", "display_name": "...", "harness": "openclaw",
+ "native_agent_id": "openclaw/<agentId>", "harness_instance_id": "...",
+ "sprite_id": "...", "grants": ["delegate.openclaw.task"]}
+```
+
+Upserts the employee, creates the binding, verifies it, and sets lifecycle
+in one step. Harness prerequisites: gateway chatCompletions endpoint enabled
+and `trustedProxies` narrowed to loopback (the adapter probes
+`GET /v1/models`). Capability execution requires `binding_verified=true`.
+
+**Providers (boot-time promotion only — no runtime promote API):**
+
+1. `InfraProviders()` entry in `internal/pixel/office/adapters.go`
+   (id, capabilities, URL env, token env)
+2. Probe switch in the same file: `probePath` + auth headers
+   (Bearer / Django Token / Rundeck header / public) + `probeAcceptAuthErrors`
+3. Category mapping in `BootRegistry()` (`internal/pixel/office/registry.go`)
+4. Probe wiring: all infra providers get `probe = p.Probe`
+5. Env vars: patch k8s secret (base64 values) + wire deployment via
+   `secretKeyRef`
+6. Build + deploy: `docker build --platform linux/amd64` → save →
+   `k3s ctr images import` → `kubectl set image` → `rollout status`
+7. Verify promotion via `GET /api/v1/office/state`; if still candidate,
+   check env presence in-pod, reachability from the pod, header scheme
+
+Deploy hygiene: record image digests at deploy time (the version endpoint is
+a stub), and treat a provider's `qualified` row as registration — probe the
+lane (real round-trip) before trusting it for capability execution.
