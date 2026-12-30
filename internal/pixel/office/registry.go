@@ -197,13 +197,17 @@ func BootRegistry(db *orgstore.DB) *Registry {
 			cat = CatMonitoring
 		} else if p.ProviderID == "rundeck" || p.ProviderID == "github" {
 			cat = CatAutomation
+		} else if p.ProviderID == "paperless" || p.ProviderID == "nextcloud" {
+			cat = CatOperationalPersistence
 		}
-		// v1: ONLY LiteLLMProvider carries a probe method (infra.py:190) —
-		// the row promotes on the /health/liveliness evidence; every other
-		// infra row is an honest candidate forever (no probe = no promotion).
+		// All infra providers carry a Probe() method — wire it for boot-time
+		// evidence-gated promotion (candidate -> qualified on online:true).
+		// LiteLLM additionally has LivelinessProbe for /health/liveliness.
 		var probe func() map[string]any
-		if p.ProviderID == "litellm" {
+		if p.ProviderID == "litellm" && p.LivelinessProbe != nil {
 			probe = p.LivelinessProbe
+		} else {
+			probe = p.Probe
 		}
 		rows = append(rows, Provider{ID: p.ProviderID, Category: cat,
 			Implementation: "external", Capabilities: p.Capabilities,

@@ -11,7 +11,11 @@ ENV CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+<<<<<<< Updated upstream
 RUN go build -trimpath -ldflags "-s -w -X main.Version=2.2.0" -o /out/office .
+=======
+RUN go build -trimpath -ldflags "-s -w -X app/internal/pixel.AppVersion=2.2.1" -o /out/office .
+>>>>>>> Stashed changes
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata \

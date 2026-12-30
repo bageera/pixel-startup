@@ -670,12 +670,40 @@ func InfraProviders() []*InfraProvider {
 			pr.probeHeaders = map[string]string{} // no auth header for /web/login
 		case "openclaw_gateway":
 			pr.probePath = "/v1/models"
-			// default Authorization: Bearer is added by httpDo when headers == nil
+			// default Authorization header added by httpDo when headers == nil
 			pr.probeAcceptAuthErrors = true
 		case "rundeck":
 			pr.probePath = "/api/34/system/info"
 			pr.probeHeaders = map[string]string{"X-Rundeck-Auth-Token": pr.Token}
 			pr.probeAcceptAuthErrors = true
+		case "grafana":
+			pr.probePath = "/api/health"
+			pr.probeHeaders = map[string]string{"Authorization": "Bearer " + pr.Token}
+			pr.probeAcceptAuthErrors = true
+		case "github":
+			pr.probePath = "/user"
+			pr.probeHeaders = map[string]string{"Authorization": "Bearer " + pr.Token}
+		case "homeassistant":
+			pr.probePath = "/api/"
+			pr.probeHeaders = map[string]string{"Authorization": "Bearer " + pr.Token}
+			pr.probeAcceptAuthErrors = true
+		case "freshrss":
+			pr.probePath = "/api/greader.php/check_fresh_appts"
+			pr.probeHeaders = map[string]string{"Authorization": "GoogleLogin auth=" + pr.Token}
+		case "calendar":
+			pr.probePath = "/api/calendars"
+			pr.probeHeaders = map[string]string{"Authorization": "Bearer " + pr.Token}
+			pr.probeAcceptAuthErrors = true
+		case "paperless":
+			pr.probePath = "/api/"
+			pr.probeHeaders = map[string]string{"Authorization": "Token " + pr.Token}
+			pr.probeAcceptAuthErrors = true
+		case "nextcloud":
+			pr.probePath = "/status.php"
+			pr.probeHeaders = map[string]string{} // status.php is public
+		case "litellm":
+			pr.probePath = "/health/liveliness"
+			pr.probeHeaders = map[string]string{}
 		}
 	}
 	return providers
