@@ -10,6 +10,7 @@ package collect
 // operations / no live-qualification-from-stubs" mandate line.
 
 import (
+	"app/internal/pixel/comms"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -19,7 +20,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"app/internal/pixel/comms"
 )
 
 // accountRow is the node `email.js` parity table: every id keeps its env

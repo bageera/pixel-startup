@@ -357,16 +357,16 @@ func (c *ChromaMemory) Invoke(operation string, payload map[string]any) map[stri
 type InfraTransport func(method, url, token, body string) (int, string, error)
 
 type InfraProvider struct {
-	ProviderID   string
-	Capabilities []string
-	BaseURL      string
-	Token        string
-	Client       InfraTransport // injectable; nil uses a real net/http client
-	Model        string
-	probePath    string
-	probeHeaders map[string]string
+	ProviderID            string
+	Capabilities          []string
+	BaseURL               string
+	Token                 string
+	Client                InfraTransport // injectable; nil uses a real net/http client
+	Model                 string
+	probePath             string
+	probeHeaders          map[string]string
 	probeAcceptAuthErrors bool
-	ProbeFunc    func() map[string]any
+	ProbeFunc             func() map[string]any
 }
 
 func (p *InfraProvider) Configured() bool { return p.BaseURL != "" }
@@ -919,6 +919,9 @@ func (m *MinioStorage) Probe() map[string]any {
 		return map[string]any{"online": false, "error": "minio not configured; live rows BLOCKED"}
 	}
 	status, _, _ := m.Client.Request("HEAD", "/"+m.Bucket, map[string]string{}, nil)
+	if status == 0 {
+		return map[string]any{"online": false, "error": "no connection to object storage"}
+	}
 	if status == 401 || status == 403 {
 		return map[string]any{"online": false, "error": "object storage rejected the request"}
 	}

@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-
 	"app/internal/pixel/office"
 
 	web "go.laravel.com/web"
