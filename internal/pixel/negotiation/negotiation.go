@@ -108,7 +108,7 @@ func LegalPath(fromState, target string) ([]string, error) {
 // Owners is _OWNERS: one capability, one execution authority.
 var Owners = map[string]string{
 	"email.send":        "openclaw",
-	"messaging.post":    "openclaw",
+	"messaging.post":    "pixel",
 	"task.execute":      "openclaw",
 	"messaging.history": "openclaw",
 	"messaging.search":  "openclaw",

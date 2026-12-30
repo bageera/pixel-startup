@@ -93,4 +93,7 @@ func Bare(route *routing.Router, _ *config.Config) {
 	// EOL-1F route family (docs/EOL-1.md): CHO triage of mail proposals
 	route.Get("/api/v1/mail/proposals", pixelapi.MailProposals)
 	route.Post("/api/v1/mail/proposals/{task_id}/decision", pixelapi.MailProposalDecision)
+	// GO-AI route family: LiteLLM/OpenClaw gateway status + chat
+	route.Get("/api/ai/status", pixelapi.AIStatus)
+	route.Post("/api/ai/chat", pixelapi.AIChat)
 }

@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"app/internal/pixel/collect"
-	"app/internal/pixel/negotiation"
 
 	"app/internal/pixel/office"
 
@@ -28,27 +26,11 @@ func HealthServices(r *web.Request) *web.Response {
 	db := co()
 	reg := office.BootRegistry(db)
 	probes := map[string]map[string]any{}
-	// observed parity is v1 health.py:45-50: an entry rides every provider
-	// whose handler HAS .probe() — chromadb/litellm-style health() rows stay
-	// observed-null; unconfigured probe() handlers raise honestly → null.
-	if envOS("EMAIL_IMAP_HOST") != "" ||
-		(envOS("MAIL2_HOST") != "" && envOS("MAIL2_USER") != "" && envOS("SSH_KEY_PATH") != "") {
-		// v1 inbox probe: real LOGIN/LOGOUT evidence when the env ladder is
-		// provisioned (email_read.py:264-281); ssh-only answers {"online": false}.
-		if p := (&collect.EmailInboxAdapter{}).Probe(); p != nil {
-			probes["comms_email_read"] = p
-		}
-	}
-	if envOS("MATTERMOST_URL") != "" && envOS("MATTERMOST_TOKEN") != "" {
-		probes["mattermost"] = office.NegotiationMattermostProbe()() // real urllib parity
-	}
-	if lp := office.NewInfra("litellm"); lp != nil && lp.Configured() {
-		if probe := lp.LivelinessProbe(); probe["online"] == true {
-			probes["litellm"] = probe // v1: probe() raises on failure → observed null
-		}
-	}
-	if ha := negotiation.NewHermesFromEnv(); ha != nil {
-		probes["hermes_home"] = ha.Probe() // v1: observed = handler.probe() per call
+	probes["comms_email_read"] = office.AdapterProbe()
+	if envOS("CHROMA_URL") != "" {
+		probes["chromadb"] = office.NewChromaMemory(envOS("CHROMA_URL"),
+			envOS("CHROMA_API_TOKEN"), envOS("CHROMA_EMBED_URL"),
+			envOS("CHROMA_EMBED_MODEL")).Health()
 	}
 	if envOS("MINIO_ENDPOINT") != "" && envOS("MINIO_ACCESS_KEY") != "" &&
 		envOS("MINIO_SECRET_KEY") != "" {
