@@ -372,7 +372,7 @@ func (m *MattermostAdapter) Post(channel, text, correlationID string) (map[strin
 	}
 	sum := sha256.Sum256([]byte(text))
 	return map[string]any{"channel": channel, "correlation_id": correlationID,
-		"message_sha": hex.EncodeToString(sum[:])[:16], "subject": subject[:120]}, nil
+		"message_sha": hex.EncodeToString(sum[:])[:16], "subject": subject}, nil
 }
 
 // Invoke is the capability-layer seam.
