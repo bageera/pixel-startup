@@ -11,7 +11,7 @@ ENV CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go build -trimpath -ldflags "-s -w -X main.Version=2.2.7" -o /out/office .
+RUN go build -trimpath -ldflags "-s -w -X main.Version=2.2.8" -o /out/office .
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata \

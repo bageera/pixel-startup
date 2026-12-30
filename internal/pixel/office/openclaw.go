@@ -201,6 +201,9 @@ func (o *OpenClawExecution) Invoke(operation string, payload map[string]any) map
 		}
 		model := asString(payload["model"])
 		if model == "" {
+			model = o.DefaultModel
+		}
+		if model == "" {
 			if list := asAnyList(probe["models"]); len(list) > 0 {
 				model = asString(list[0])
 			}

@@ -141,8 +141,12 @@ func dispatchTask(db *orgstore.DB, registry *Registry, audit *orgstore.AuditStor
 	}
 	remoteRaw, _ := resp["result"].(map[string]any)
 	remoteID := ""
+	remoteState := ""
+	var remoteOutput any
 	if remoteRaw != nil {
 		remoteID = asStr(remoteRaw["taskId"])
+		remoteState = asStr(remoteRaw["state"])
+		remoteOutput = remoteRaw["output"]
 	}
 	// C2/C-H1: durable correlation — native execution id + attempt live on the
 	// organizational row (attempt derivable from the audit trail; no second
@@ -151,9 +155,13 @@ func dispatchTask(db *orgstore.DB, registry *Registry, audit *orgstore.AuditStor
 	if n, err := countPriorDispatches(db, taskID); err == nil {
 		attempt = n + 1
 	}
+	nativeState := remoteState
+	if nativeState == "" {
+		nativeState = "dispatched"
+	}
 	if _, err := tasks.Attach(taskID, map[string]any{
 		"remote_id":           remoteID,
-		"last_native_state":   "dispatched",
+		"last_native_state":   nativeState,
 		"attempt":             attempt,
 		"execution_uncertain": false,
 	}, ""); err != nil {
@@ -161,6 +169,36 @@ func dispatchTask(db *orgstore.DB, registry *Registry, audit *orgstore.AuditStor
 	}
 	delegationAudit(audit, taskID, marshalJSON(map[string]any{
 		"task_id": taskID, "dispatched": true, "remote_id": remoteID}), "")
+	// Synchronous execution surfaces (OpenAI-compatible chat completions)
+	// return the terminal state and output in the submit response. When
+	// present, walk the legal arc and persist the result immediately — no
+	// background retrieval needed for single-turn synchronous dispatches.
+	if remoteState == "completed" || remoteState == "failed" {
+		if _, err := tasks.Transition(taskID, "running"); err != nil {
+			return map[string]any{"error": err.Error()}
+		}
+		if remoteState == "completed" {
+			if _, err := tasks.Transition(taskID, "completed"); err != nil {
+				return map[string]any{"error": err.Error()}
+			}
+			blob, _ := json.Marshal(remoteOutput)
+			_ = db.Tx(func(tx *sql.Tx) error {
+				_, err := tx.Exec(
+					"INSERT INTO task_results (task_id, status, result, updated_at) VALUES (?, 'completed', ?, ?)"+
+						" ON CONFLICT(task_id) DO UPDATE SET status='completed', result=excluded.result, updated_at=excluded.updated_at",
+					taskID, string(blob), orgstore.Now())
+				return err
+			})
+		} else {
+			if _, err := tasks.Transition(taskID, "failed"); err != nil {
+				return map[string]any{"error": err.Error()}
+			}
+		}
+		delegationAudit(audit, taskID, marshalJSON(map[string]any{
+			"task_id": taskID, "state": remoteState, "via": "synchronous-submit"}), "")
+		return map[string]any{"task_id": taskID, "dispatched": true, "remote_id": remoteID,
+			"state": remoteState, "blocker": nil}
+	}
 	// C-H2: dispatch handoff acknowledged; 'running' arrives only via a native
 	// execution observation.
 	return map[string]any{"task_id": taskID, "dispatched": true, "remote_id": remoteID, "blocker": nil}
