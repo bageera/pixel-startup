@@ -5,6 +5,90 @@ user-visible changes only, [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [2.2.x] — 2026-12-27 through 2026-12-30
+
+### 2.2.8 — synchronous result persistence + model selection fix
+
+- **Result writeback (the final mile):** `dispatchTask` in `delegation.go`
+  previously discarded the terminal state and output from the synchronous
+  chat completions response — only `taskId` was extracted, leaving tasks
+  stuck in `dispatched` forever. On pod restart the in-memory results cache
+  was wiped, making `task.result` return "no recorded execution". Now: after
+  dispatch acknowledgment, if the submit response carries a terminal state
+  (completed/failed), the legal arc (dispatched → running → completed/failed)
+  is walked, the result is persisted to `task_results`, and the completion
+  is audited. `last_native_state` reflects the actual native state instead
+  of a hardcoded `dispatched`.
+- **Model selection in `task.submit`:** the OpenClaw execution handler
+  picked the first model from `/v1/models` (bare `openclaw`, which returns
+  400 Bad Request) instead of honoring `OPENCLAW_DEFAULT_MODEL`. Fixed to
+  prefer `o.DefaultModel` before falling back to the probe list.
+- **E2E verified:** dispatch → completed → result persisted → retrievable
+  via `GET /api/v1/delegate/{task_id}/result`. Full execution loop proven
+  end-to-end.
+- **Env:** `OPENCLAW_DEFAULT_MODEL` deployment env var added (default:
+  `openclaw/charon`).
+
+### 2.2.7 — messaging.post native execution + subject panic fix
+
+- **`messaging.post` added to executor registry:** the federation manifest
+  declared `messaging.post` but the executor's fail-closed registry had no
+  entry — every attempt returned 403. Added registry entry + `comm_post`
+  adapter wired in `DefaultRuntime` from `MATTERMOST_*` env. The office can
+  now self-authorize outbound Mattermost posts end-to-end.
+- **Three-gate authorization ladder fixed:** (1) grants in
+  `authorization_context` expanded to include `messaging.post`; (2)
+  capability `Scopes` extended with `company` operational lane; (3)
+  employee `operational_scope` must match — all three gates now pass.
+- **Subject slice panic fix:** `MattermostAdapter.Post` clipped subject to
+  ≤40 chars then unconditionally sliced `subject[:120]` — panicked on short
+  subjects after delivery (message went out, but executor returned 500).
+  Removed the second slice.
+- **Same-tag rebuild trap documented:** k3s + `IfNotPresent` + rollout
+  restart does not reliably flip to a rebuilt same-tag image. Use distinct
+  tags (e.g. `2.2.7b`) and `kubectl set image` to force the swap. Verify
+  via imageID compare (deployment vs `ctr images ls` vs pod imageID).
+- **MinIO probe false-positive guard:** `MinioStorage.Probe()` treated
+  connection failure (status 0) as `online:true` — the slot could show
+  "qualified" without any real connection. Guard added for 2.2.8 tree.
+- **Version endpoint truthful:** Dockerfile ldflags bumped from hardcoded
+  `2.2.0` to the real build version.
+
+### 2.2.6 — GitLab slot mapping + Rundeck token rotation
+
+- **GitLab API wired via `github` provider slot:** `GITHUB_URL` pointed at
+  `gl.theblacktech.com/api/v4`; stock `/user` probe hits GitLab API v4.
+  Config-only, no rebuild. `github` provider: candidate → qualified.
+- **Rundeck token rotated:** office + gateway both on owner-provided token;
+  old shared gateway token revoked. Office can list jobs across all 3
+  Rundeck projects (HomeLab 24, Blacktech 52, Nocturnal 21).
+- **MINIO endpoint repointed** to wakanda:9000 (was dead gamma NodePort
+  30900). Round-trip put/get/delete verified on `pixel-artifacts` bucket.
+
+### 2.2.5 — provider probe ladder + email accounts
+
+- **Paperless/Nextcloud provider probes** added to the boot registry with
+  evidence-gated promotion.
+- **`jb` email account** added to the accounts slice in `adapters.go`
+  (was missing from the `v221-build` branch; `feat/email-jb-account` had it
+  but was never merged). Cross-domain address resolution via
+  `EMAIL_JB_ADDRESS` env var.
+- **Stale task cleanup:** 6 ghost rows from offline-gateway dispatches
+  deleted via scale-0/DB/scale-1 procedure.
+
+### 2.2.0–2.2.4 — AI routes, single backend, letterhead
+
+- **AI routes live:** `/api/ai/status` returns `{available: true, model}`;
+  previously 404 on 2.1.x.
+- **Pixel legacy Node husk removed:** single Go backend deploy.
+- **Email letterhead:** branded HTML + plain-text template
+  (`internal/pixel/comms/letterhead.go`) with `ComposeWithLetterhead()`;
+  `email.compose` adapter wired in `EmailAdapter.Invoke`.
+- **Security fixes (PR #5):** otel 1.47→1.48, vgpu 0.6→0.7.1, @modelcontextprotocol/server
+  override 2.0.0→2.6.0. npm audit 2 high→0.
+- **README two-layer docs + onboarding runbook** shipped (commit `4c51565`).
+
+
 ### Security hygiene (dependabot remediation)
 
 - **Retired the v1 Python compat tree from ** — 
