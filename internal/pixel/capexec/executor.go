@@ -65,6 +65,9 @@ var Capabilities = map[string]*Capability{
 		Scopes: []string{"company", "shared"}, Description: "Read-only INBOX summary for one office account (GO-6 adapter)."},
 	"email.read": {CapabilityID: "email.read", Adapter: "email_read",
 		Scopes: []string{"company", "shared"}, Description: "Read-only single-message body fetch (GO-6 adapter)."},
+	"messaging.post": {CapabilityID: "messaging.post", Adapter: "comm_post",
+		Scopes:      []string{"comms.post", "company"},
+		Description: "G23 federation: pixel-owned outbound comms post (comm.post adapter; channel from payload)."},
 }
 
 // ---- providers.py: credentials resolved INSIDE the executor boundary only ----

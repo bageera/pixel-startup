@@ -8,8 +8,13 @@ analysis and route projection — with verified backwards-compatible SQLite.
 
 ## Status
 
+- **Deployed:** `pixel-startup-go:2.2.8` on gamma k3s (pod `pixel-backend-go`,
+  namespace `pixel-office`). Version endpoint truthful.
 - GO-0…GO-9 closed; implementation baseline `d7bacd2`; packaging DEP-1
   → `ghcr.io/bageera/pixel-startup-go:2.0.0-rc.1`.
+- **Execution loop proven end-to-end:** dispatch → execute → record →
+  retrieve (E2E verified 2026-12-30). The office can run tasks, persist
+  results, and report them back autonomously.
 - Ledger: `docs/GO-*.md`; census + dispositions: `docs/census.md`;
   packaging/rollback: `docs/DEP-1.md`, `docs/rehearsal-go.md`.
 - Rollback authority: the v1.8.2 Python deployment (`../pixel-startup`).
@@ -40,8 +45,11 @@ analysis and route projection — with verified backwards-compatible SQLite.
 
 `APP_ENV`, `PORT`, `SERVER_HOST`, `SESSION_DRIVER=cookie`,
 `PIXEL_API_TOKEN`, `DASHBOARD_PASSWORD`, `PIXEL_SESSION_SECRET`,
-`PIXEL_DATA_DIR`, `HERMES_HOME` — real values via secret / deployment env
-(`deploy/pixel-stack-go.yaml`, secret `pixel-secrets`).
+`PIXEL_DATA_DIR`, `HERMES_HOME`,
+`OPENCLAW_GATEWAY_URL`, `OPENCLAW_GATEWAY_TOKEN`, `OPENCLAW_DEFAULT_MODEL`
+— real values via secret / deployment env
+(`deploy/pixel-stack-go.yaml`, secrets `pixel-office-secrets`,
+`pixel-provider-keys`, `infra-creds`, `email-creds`).
 
 
 ## Two-Layer Operation (Default vs. Adapter-Equipped)
@@ -87,8 +95,12 @@ Once qualified, the office operates its integrations:
    and a capability-specific `payload`.
 2. **Delegation gate** — `delegate.openclaw.task` creates a plan; owner
    reviews via `/api/v1/delegate/{task_id}/plan|review|result`; plan-review
-   notifications post to `MATTERMOST_NOTIFY_CHANNEL`; execution is
-   asynchronous until the harness reports a result row.
+   notifications post to `MATTERMOST_NOTIFY_CHANNEL`. The OpenAI-compatible
+   chat completions surface is **synchronous** — the terminal state and
+   output arrive in the `task.submit` response and are persisted immediately
+   (dispatched → running → completed/failed, result written to
+   `task_results`). No background retrieval worker is needed for
+   single-turn synchronous dispatches.
 3. **Approvals** — CHO-gated capabilities (`email.send`,
    `synthetic.restricted.write`, `vault.credential.op`) require an approved
    row in `capability_approvals` (attribution via `CHO_IDENTITY`).
@@ -126,7 +138,10 @@ POST /api/v1/office/onboard
 Upserts the employee, creates the binding, verifies it, and sets lifecycle
 in one step. Harness prerequisites: gateway chatCompletions endpoint enabled
 and `trustedProxies` narrowed to loopback (the adapter probes
-`GET /v1/models`). Capability execution requires `binding_verified=true`.
+`GET /v1/models`). `OPENCLAW_DEFAULT_MODEL` must be set to a valid
+model id (e.g. `openclaw/charon`) — the first entry in `/v1/models`
+(bare `openclaw`) returns 400 on chat completions. Capability
+execution requires `binding_verified=true`.
 
 **Providers (boot-time promotion only — no runtime promote API):**
 
@@ -143,6 +158,7 @@ and `trustedProxies` narrowed to loopback (the adapter probes
 7. Verify promotion via `GET /api/v1/office/state`; if still candidate,
    check env presence in-pod, reachability from the pod, header scheme
 
-Deploy hygiene: record image digests at deploy time (the version endpoint is
-a stub), and treat a provider's `qualified` row as registration — probe the
-lane (real round-trip) before trusting it for capability execution.
+Deploy hygiene: record image digests at deploy time, and treat a provider's
+`qualified` row as registration — probe the lane (real round-trip) before
+trusting it for capability execution. Use distinct image tags per build
+(k3s + `IfNotPresent` + same-tag rebuild does not reliably flip the image).

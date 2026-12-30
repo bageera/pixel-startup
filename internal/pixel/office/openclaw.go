@@ -37,7 +37,7 @@ type OpenClawExecution struct {
 // ponytail: single 60s window — split per-leg only if a slow unhealthy
 // gateway ever shows probe-side latency in evidence.
 func OpenClawLiveTransport() InfraTransport {
-	client := &http.Client{Timeout: 60 * time.Second}
+	client := &http.Client{Timeout: 900 * time.Second}
 	return func(method, url, token, body string) (int, string, error) {
 		var reader io.Reader
 		if body != "" {
@@ -72,7 +72,7 @@ func NewOpenClawExecution(gatewayURL, token, defaultModel string, transport Infr
 	}
 	return &OpenClawExecution{GatewayURL: strings.TrimRight(gatewayURL, "/"),
 		Token: token, Timeout: 2500 * time.Millisecond,
-		ExecutionTimeout: 60 * time.Second, DefaultModel: defaultModel,
+		ExecutionTimeout: 15 * time.Minute, DefaultModel: defaultModel,
 		Transport: transport, results: map[string]map[string]any{}}
 }
 
@@ -200,6 +200,9 @@ func (o *OpenClawExecution) Invoke(operation string, payload map[string]any) map
 				"reason": "gateway offline"}
 		}
 		model := asString(payload["model"])
+		if model == "" {
+			model = o.DefaultModel
+		}
 		if model == "" {
 			if list := asAnyList(probe["models"]); len(list) > 0 {
 				model = asString(list[0])

@@ -10,6 +10,7 @@ package collect
 // operations / no live-qualification-from-stubs" mandate line.
 
 import (
+	"app/internal/pixel/comms"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -19,7 +20,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"app/internal/pixel/comms"
 )
 
 // accountRow is the node `email.js` parity table: every id keeps its env
@@ -42,6 +42,9 @@ var accounts = []accountRow{
 	{"openproject", "services", "EMAIL_PASS_OPENPROJECT"},
 	{"filtering", "filtering", "EMAIL_PASS_NOCTURNALPOST"},
 	{"jb", "owner", "EMAIL_JB_PASSWORD"},
+	{"jcb_equity", "owner", "EMAIL_JCB_PASSWORD"},
+	{"bethea_brothers", "owner", "EMAIL_BB_PASSWORD"},
+	{"tercum", "owner", "EMAIL_TERCUM_PASSWORD"},
 }
 
 func envOr(key string) string { return strings.TrimSpace(os.Getenv(key)) }
@@ -112,6 +115,15 @@ func (a *EmailInboxAdapter) AccountMeta(accountID string) map[string]any {
 		}
 		if accountID == "jb" {
 			address = envOr("EMAIL_JB_ADDRESS")
+		}
+		if accountID == "jcb_equity" {
+			address = envOr("EMAIL_JCB_ADDRESS")
+		}
+		if accountID == "bethea_brothers" {
+			address = envOr("EMAIL_BB_ADDRESS")
+		}
+		if accountID == "tercum" {
+			address = envOr("EMAIL_TERCUM_ADDRESS")
 		}
 		pwd := envOr(acc.envKey)
 		if accountID == "owner" && pwd == "" {
@@ -360,7 +372,7 @@ func (m *MattermostAdapter) Post(channel, text, correlationID string) (map[strin
 	}
 	sum := sha256.Sum256([]byte(text))
 	return map[string]any{"channel": channel, "correlation_id": correlationID,
-		"message_sha": hex.EncodeToString(sum[:])[:16], "subject": subject[:120]}, nil
+		"message_sha": hex.EncodeToString(sum[:])[:16], "subject": subject}, nil
 }
 
 // Invoke is the capability-layer seam.

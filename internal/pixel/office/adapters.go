@@ -357,16 +357,16 @@ func (c *ChromaMemory) Invoke(operation string, payload map[string]any) map[stri
 type InfraTransport func(method, url, token, body string) (int, string, error)
 
 type InfraProvider struct {
-	ProviderID   string
-	Capabilities []string
-	BaseURL      string
-	Token        string
-	Client       InfraTransport // injectable; nil uses a real net/http client
-	Model        string
-	probePath    string
-	probeHeaders map[string]string
+	ProviderID            string
+	Capabilities          []string
+	BaseURL               string
+	Token                 string
+	Client                InfraTransport // injectable; nil uses a real net/http client
+	Model                 string
+	probePath             string
+	probeHeaders          map[string]string
 	probeAcceptAuthErrors bool
-	ProbeFunc    func() map[string]any
+	ProbeFunc             func() map[string]any
 }
 
 func (p *InfraProvider) Configured() bool { return p.BaseURL != "" }
@@ -670,12 +670,40 @@ func InfraProviders() []*InfraProvider {
 			pr.probeHeaders = map[string]string{} // no auth header for /web/login
 		case "openclaw_gateway":
 			pr.probePath = "/v1/models"
-			// default Authorization: Bearer is added by httpDo when headers == nil
+			// default Authorization header added by httpDo when headers == nil
 			pr.probeAcceptAuthErrors = true
 		case "rundeck":
 			pr.probePath = "/api/34/system/info"
 			pr.probeHeaders = map[string]string{"X-Rundeck-Auth-Token": pr.Token}
 			pr.probeAcceptAuthErrors = true
+		case "grafana":
+			pr.probePath = "/api/health"
+			pr.probeHeaders = map[string]string{"Authorization": "Bearer " + pr.Token}
+			pr.probeAcceptAuthErrors = true
+		case "github":
+			pr.probePath = "/user"
+			pr.probeHeaders = map[string]string{"Authorization": "Bearer " + pr.Token}
+		case "homeassistant":
+			pr.probePath = "/api/"
+			pr.probeHeaders = map[string]string{"Authorization": "Bearer " + pr.Token}
+			pr.probeAcceptAuthErrors = true
+		case "freshrss":
+			pr.probePath = "/api/greader.php/check_fresh_appts"
+			pr.probeHeaders = map[string]string{"Authorization": "GoogleLogin auth=" + pr.Token}
+		case "calendar":
+			pr.probePath = "/api/calendars"
+			pr.probeHeaders = map[string]string{"Authorization": "Bearer " + pr.Token}
+			pr.probeAcceptAuthErrors = true
+		case "paperless":
+			pr.probePath = "/api/"
+			pr.probeHeaders = map[string]string{"Authorization": "Token " + pr.Token}
+			pr.probeAcceptAuthErrors = true
+		case "nextcloud":
+			pr.probePath = "/status.php"
+			pr.probeHeaders = map[string]string{} // status.php is public
+		case "litellm":
+			pr.probePath = "/health/liveliness"
+			pr.probeHeaders = map[string]string{}
 		}
 	}
 	return providers
@@ -891,6 +919,9 @@ func (m *MinioStorage) Probe() map[string]any {
 		return map[string]any{"online": false, "error": "minio not configured; live rows BLOCKED"}
 	}
 	status, _, _ := m.Client.Request("HEAD", "/"+m.Bucket, map[string]string{}, nil)
+	if status == 0 {
+		return map[string]any{"online": false, "error": "no connection to object storage"}
+	}
 	if status == 401 || status == 403 {
 		return map[string]any{"online": false, "error": "object storage rejected the request"}
 	}

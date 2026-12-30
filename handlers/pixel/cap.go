@@ -8,6 +8,7 @@ package pixel
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 
 	pixelauth "app/internal/pixel"
 	"app/internal/pixel/capexec"
+	"app/internal/pixel/collect"
 	"app/internal/pixel/orgstore"
 )
 
@@ -61,6 +63,25 @@ func DefaultRuntime() (*Runtime, error) {
 		Adapters: capexec.SyntheticAdapters(),
 	}
 	exec.Adapters["delegate_task"] = capexec.MakeDelegationAdapter(db, registry, audit)
+	if url := strings.TrimRight(os.Getenv("MATTERMOST_URL"), "/"); url != "" && strings.TrimSpace(os.Getenv("MATTERMOST_TOKEN")) != "" {
+		var mmChannels []string
+		for _, ch := range strings.Split(os.Getenv("MATTERMOST_CHANNELS"), ",") {
+			if c := strings.TrimSpace(ch); c != "" {
+				mmChannels = append(mmChannels, c)
+			}
+		}
+		mm := collect.NewMattermostAdapter(url, os.Getenv("MATTERMOST_TOKEN"), mmChannels, nil, os.Getenv("MATTERMOST_TEAM"))
+		exec.Adapters["comm_post"] = func(payload map[string]any, employeeID, credential string) map[string]any {
+			ch, _ := payload["channel"].(string)
+			tx, _ := payload["text"].(string)
+			co, _ := payload["correlation_id"].(string)
+			resp, err := mm.Invoke("comm.post", map[string]any{"channel": ch, "text": tx, "correlation_id": co})
+			if err != nil {
+				return map[string]any{"delivered": false, "error": err.Error()}
+			}
+			return resp
+		}
+	}
 	settings := pixelauth.LoadSettings()
 	// v1: workload_tokens={settings.pixel_api_token or "": "workload.automation"}
 	exec.WorkloadTokens = map[string]string{settings.APIToken: "workload.automation"}

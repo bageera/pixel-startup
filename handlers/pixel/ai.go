@@ -25,7 +25,7 @@ func envString(key, def string) string {
 	return def
 }
 
-func litellmURL() string { return strings.TrimRight(os.Getenv("LITELLM_URL"), "/") }
+func litellmURL() string   { return strings.TrimRight(os.Getenv("LITELLM_URL"), "/") }
 func litellmToken() string { return os.Getenv("LITELLM_TOKEN") }
 func litellmModel() string { return envString("LITELLM_MODEL", "glm-5.3-flash") }
 
