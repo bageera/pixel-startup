@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pixel-office.fullname" . }}
+  labels:
+    app: {{ include "pixel-office.fullname" . }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "pixel-office.fullname" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "pixel-office.fullname" . }}
+    spec:
+      initContainers:
+        - name: fix-ssh-key
+          image: busybox:stable
+          command: ["sh", "-c", "cp /secrets/{{ .Values.ssh.keyFile }} /ssh-fixed/{{ .Values.ssh.keyFile }} && chmod 600 /ssh-fixed/{{ .Values.ssh.keyFile }} && chown 1001:1001 /ssh-fixed/{{ .Values.ssh.keyFile }}"]
+          volumeMounts:
+            - {name: ssh-key, mountPath: /secrets}
+            - {name: ssh-key-fixed, mountPath: /ssh-fixed}
+      containers:
+        - name: backend-go
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          {{- if .Values.image.digest }}
+          # digest pin wins (deploy hygiene: immutable source ref)
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          {{- end }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - {name: web, containerPort: {{ .Values.containerPort }}}
+          readinessProbe:
+            httpGet: {path: /readyz, port: {{ .Values.containerPort }}}
+            initialDelaySeconds: 1
+            periodSeconds: 10
+            timeoutSeconds: 1
+            failureThreshold: 3
+          resources:
+{{ toYaml .Values.resources | indent 12 }}
+          env:
+            {{- range $k, $v := .Values.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+            {{- range .Values.envFromSecrets }}
+            - name: {{ .name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secret }}
+                  key: {{ .secretKey }}
+            {{- end }}
+          volumeMounts:
+            - {name: data, mountPath: /app/data}
+            - {name: hermes-home, mountPath: /hermes-home, readOnly: true}
+            - {name: ssh-key-fixed, mountPath: /app/ssh, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-data
+        - name: hermes-home
+          hostPath: {path: {{ .Values.storage.hermesHome.hostPath }}, type: Directory}
+        - name: ssh-key
+          secret: {secretName: {{ .Values.ssh.secret }}, defaultMode: 256}
+        - name: ssh-key-fixed
+          emptyDir: {}

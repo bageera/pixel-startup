@@ -1,0 +1,102 @@
+# Default values reproduce the LIVE gamma k3s topology (2026-12-31).
+# Secrets are pre-provisioned OUTSIDE the chart (see docs/DEPLOYMENT.md);
+# this chart only references them by name.
+
+image:
+  # GHCR releases pin DIGESTS (deploy hygiene); local dev uses this repo tag.
+  repository: docker.io/library/pixel-startup-go
+  tag: "2.2.9"
+  digest: ""            # set when releasing from GHCR (sha256:...)
+  pullPolicy: Never     # local-path images; set Always for GHCR
+
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 19000
+
+containerPort: 19000
+
+storage:
+  data:
+    className: local-path
+    size: 1Gi
+  hermesHome:
+    hostPath: /data/hermes-home
+
+ssh:
+  # fix-ssh-key init container: copies the key secret into an emptyDir with
+  # 0600/1001 perms (root pod runs a scratch fs; secrets mount read-only).
+  secret: ssh-key
+  keyFile: id_ed25519
+
+ingress:
+  enabled: true
+  className: traefik
+  host: pixel.blacktech.dev
+  entrypoint: websecure
+  certResolver: cloudns
+
+# Literal env (non-secret). Secrets arrive via envFromSecrets entries.
+env:
+  PORT: "19000"
+  HERMES_HOME: /hermes-home
+  PIXEL_DATA_DIR: /app/data
+  PIXEL_HERMES_LIVENESS: file
+  HERMES_PRESENCE_TRUST_FILES: "1"
+  LITELLM_URL: https://litellm.blacktech.dev
+  LITELLM_MODEL: glm-5.3-flash
+  EMAIL_DOMAIN: nocturnalinc.com
+  CRM_DB_PATH: /app/data/crm.db
+  GAMMA_HOST: 192.168.15.230
+  GAMMA_USER: bageera
+  SSH_KEY_PATH: /app/ssh/id_ed25519
+  CHO_IDENTITY: bageera
+  MATTERMOST_NOTIFY_CHANNEL: mz38ajfry3yr8rh938t9khqa3w
+  EMAIL_JB_ADDRESS: jb@theblacktech.com
+
+# Every entry: {name, secretKey}. Chart renders valueFrom.secretKeyRef.
+envFromSecrets:
+  - {name: LITELLM_API_KEY, secret: litellm-key, secretKey: LITELLM_API_KEY}
+  - {name: PIXEL_SESSION_SECRET, secret: pixel-office-secrets, secretKey: PIXEL_SESSION_SECRET}
+  - {name: PIXEL_API_TOKEN, secret: pixel-office-secrets, secretKey: PIXEL_API_TOKEN}
+  - {name: GATEWAY_TOKEN, secret: pixel-office-secrets, secretKey: GATEWAY_TOKEN}
+  - {name: PAPERLESS_URL, secret: pixel-office-secrets, secretKey: PAPERLESS_URL}
+  - {name: MATTERMOST_URL, secret: pixel-provider-keys, secretKey: MATTERMOST_URL}
+  - {name: MATTERMOST_CHANNELS, secret: pixel-provider-keys, secretKey: MATTERMOST_CHANNELS}
+  - {name: MATTERMOST_TEAM, secret: pixel-provider-keys, secretKey: MATTERMOST_TEAM}
+  - {name: MATTERMOST_TOKEN, secret: pixel-provider-keys, secretKey: MATTERMOST_TOKEN}
+  - {name: MINIO_ENDPOINT, secret: pixel-provider-keys, secretKey: MINIO_ENDPOINT}
+  - {name: MINIO_BUCKET, secret: pixel-provider-keys, secretKey: MINIO_BUCKET}
+  - {name: MINIO_ACCESS_KEY, secret: pixel-provider-keys, secretKey: MINIO_ACCESS_KEY}
+  - {name: MINIO_SECRET_KEY, secret: pixel-provider-keys, secretKey: MINIO_SECRET_KEY}
+  - {name: CHROMA_URL, secret: pixel-provider-keys, secretKey: CHROMA_URL}
+  - {name: CHROMA_TOKEN, secret: pixel-provider-keys, secretKey: CHROMA_TOKEN}
+  - {name: CHROMA_EMBED_URL, secret: pixel-provider-keys, secretKey: CHROMA_EMBED_URL}
+  - {name: CHROMA_EMBED_MODEL, secret: pixel-provider-keys, secretKey: CHROMA_EMBED_MODEL}
+  - {name: OPENCLAW_GATEWAY_URL, secret: pixel-provider-keys, secretKey: OPENCLAW_GATEWAY_URL}
+  - {name: OPENCLAW_TOKEN, secret: pixel-provider-keys, secretKey: OPENCLAW_TOKEN}
+  - {name: OPENCLAW_DEFAULT_MODEL, secret: pixel-provider-keys, secretKey: OPENCLAW_DEFAULT_MODEL}
+  - {name: EMAIL_USER, secret: email-creds, secretKey: EMAIL_USER}
+  - {name: EMAIL_IMAP_HOST, secret: email-creds, secretKey: EMAIL_IMAP_HOST}
+  - {name: EMAIL_IMAP_PORT, secret: email-creds, secretKey: EMAIL_IMAP_PORT}
+  - {name: EMAIL_PASSWORD, secret: email-creds, secretKey: EMAIL_PASSWORD}
+  - {name: MAIL2_HOST, secret: email-creds, secretKey: MAIL2_HOST}
+  - {name: MAIL2_USER, secret: email-creds, secretKey: MAIL2_USER}
+  - {name: RUNDECK_URL, secret: infra-creds, secretKey: RUNDECK_URL}
+  - {name: RUNDECK_TOKEN, secret: infra-creds, secretKey: RUNDECK_TOKEN}
+  - {name: ODOO_URL, secret: infra-creds, secretKey: ODOO_URL}
+  - {name: ODOO_API_KEY, secret: infra-creds, secretKey: ODOO_API_KEY}
+  - {name: HOMEASSISTANT_URL, secret: infra-creds, secretKey: HOMEASSISTANT_URL}
+  - {name: GRAFANA_URL, secret: infra-creds, secretKey: GRAFANA_URL}
+  - {name: GITHUB_URL, secret: infra-creds, secretKey: GITHUB_URL}
+  - {name: FRESHRSS_URL, secret: infra-creds, secretKey: FRESHRSS_URL}
+  - {name: CALENDAR_URL, secret: infra-creds, secretKey: CALENDAR_URL}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 512Mi

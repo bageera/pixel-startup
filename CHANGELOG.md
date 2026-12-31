@@ -7,6 +7,29 @@ user-visible changes only, [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [2.2.x] — 2026-12-27 through 2026-12-30
 
+### 2.2.9 — office-native email archive & sort (2026-12-31)
+
+- **`email.archive`** — first write surface: mark-read/mark-unread/move/copy/
+  delete explicit message ids on one office account (ACCOUNT-scoped, never
+  mass). MOVE falls back to COPY + \Deleted + EXPUNGE when the server lacks
+  RFC 6851 MOVE.
+- **`email.classify`** — read-only census: per-folder counts + rule-scored
+  buckets (payload.rules: bucket → keyword list) that PROPOSE a sort; the
+  archive call is the only writer.
+- Engine: imap.go gains SELECT/STORE/MOVE/COPY/EXPUNGE legs + classify
+  census; scripts.go gains ARCHIVE_SCRIPT/CLASSIFY_SCRIPT riding both the
+  direct-IMAP and SSH transports; v1 read-only legs untouched (parity
+  battery green).
+- Wiring fix: `email_check`/`email_read` adapters were never provisioned in
+  DefaultRuntime — all four email adapters now attach (capabilities become
+  executable through the executor, not just the HTTP routes).
+- Grants: employees need capability grants re-onboarded for new caps;
+  re-onboarding rebinds — use the returned binding_id.
+- E2E on live office: classify(owner) 200 with real folder census + buckets.
+- Deploy: 2.2.9 built locally on gamma, imported to k3s, rolled out
+  (version endpoint verified). CHANGELOG/docs: new Helm chart
+  (`deploy/pixel-office`) + `docs/DEPLOYMENT.md`.
+
 ### 2.2.8 — synchronous result persistence + model selection fix
 
 - **Result writeback (the final mile):** `dispatchTask` in `delegation.go`

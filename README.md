@@ -8,7 +8,7 @@ analysis and route projection — with verified backwards-compatible SQLite.
 
 ## Status
 
-- **Deployed:** `pixel-startup-go:2.2.8` on gamma k3s (pod `pixel-backend-go`,
+- **Deployed:** `pixel-startup-go:2.2.9` on gamma k3s (pod `pixel-backend-go`,
   namespace `pixel-office`). Version endpoint truthful.
 - GO-0…GO-9 closed; implementation baseline `d7bacd2`; packaging DEP-1
   → `ghcr.io/bageera/pixel-startup-go:2.0.0-rc.1`.
@@ -18,6 +18,12 @@ analysis and route projection — with verified backwards-compatible SQLite.
 - Ledger: `docs/GO-*.md`; census + dispositions: `docs/census.md`;
   packaging/rollback: `docs/DEP-1.md`, `docs/rehearsal-go.md`.
 - Rollback authority: the v1.8.2 Python deployment (`../pixel-startup`).
+
+## Deployment
+
+See `docs/DEPLOYMENT.md` — Helm chart (`deploy/pixel-office`), the local
+build-import lane, CI/GHCR lane, secrets inventory, and post-deploy
+verification (including the capability-grant + binding_id gotcha).
 
 ## Layout
 
