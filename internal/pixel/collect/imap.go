@@ -200,6 +200,12 @@ func (c *imapConn) logout() error {
 // runScript drives the v1 leg against the live connection:
 // EXAMINE (v1 select('"INBOX"', readonly=True)), SEARCH ALL, per-id fetch.
 func (c *imapConn) run(script string, envVars map[string]string) string {
+	switch script {
+	case "ARCHIVE_SCRIPT":
+		return c.runArchive(envVars)
+	case "CLASSIFY_SCRIPT":
+		return c.runClassify(envVars)
+	}
 	user, pwd := envVars["EMAIL_USER"], envVars["EMAIL_PASS"]
 	if err := c.login(user, pwd); err != nil {
 		return errorJSON(err)
@@ -339,9 +345,16 @@ func sshTransport(script string, envVars map[string]string) string {
 		return jsonRender(map[string]any{"error": "mail transport not configured"})
 	}
 	body := script
-	if script == "READ_SCRIPT" { // the seam marker drives the v1 script choice
+	switch script { // the seam marker drives the v1 script choice (2.2.9 adds write legs)
+	case "READ_SCRIPT":
 		body = readScript
-	} else {
+	case "ARCHIVE_SCRIPT":
+		body = archiveScript
+	case "CLASSIFY_SCRIPT":
+		body = classifyScript
+	case "LIST_SCRIPT":
+		body = listScript
+	default:
 		body = listScript
 	}
 	pairs := []string{}
@@ -380,6 +393,251 @@ func sshTransport(script string, envVars map[string]string) string {
 		return errorJSON(fmt.Errorf("ssh timed out"))
 	}
 	return stdout.String()
+}
+
+// runArchive is the ARCHIVE_SCRIPT in-process engine (2.2.9): mark-read /
+// mark-unread / move / copy / delete against the live IMAP connection. The
+// v1 read-only legs are untouched; this is the first write surface and it
+// rides explicit SELECT (read-write).
+func (c *imapConn) runArchive(envVars map[string]string) string {
+	user, pwd := envVars["EMAIL_USER"], envVars["EMAIL_PASS"]
+	if err := c.login(user, pwd); err != nil {
+		return errorJSON(err)
+	}
+	mode := envVars["MODE"]
+	src := envVars["MAILBOX"]
+	if src == "" {
+		src = "INBOX"
+	}
+	if _, _, ok, err := c.cmd("SELECT " + atom(src)); err != nil || !ok {
+		if err != nil {
+			return errorJSON(err)
+		}
+		return errorJSON(fmt.Errorf("cannot open mailbox: %s", src))
+	}
+	ids := []string{}
+	for _, raw := range strings.Split(envVars["MESSAGE_IDS"], ",") {
+		if v := strings.TrimSpace(raw); v != "" {
+			ids = append(ids, v)
+		}
+	}
+	if len(ids) == 0 {
+		return errorJSON(fmt.Errorf("message_ids required"))
+	}
+	applied := []map[string]any{}
+	ok := true
+	switch mode {
+	case "markread", "markunread":
+		op := "+FLAGS.SILENT"
+		flag := `\Seen`
+		if mode == "markunread" {
+			op = "-FLAGS.SILENT"
+		}
+		for _, id := range ids {
+			_, _, tok, err := c.cmd("STORE " + atom(id) + " " + op + " (" + flag + ")")
+			if err != nil || !tok {
+				ok = false
+			}
+			applied = append(applied, map[string]any{"id": id, "ok": err == nil && tok})
+		}
+	case "delete":
+		for _, id := range ids {
+			_, _, tok, err := c.cmd("STORE " + atom(id) + " +FLAGS.SILENT (\\Deleted)")
+			if err == nil && tok {
+				applied = append(applied, map[string]any{"id": id, "ok": true})
+			} else {
+				ok = false
+				applied = append(applied, map[string]any{"id": id, "ok": false})
+			}
+		}
+		_, _, _, _ = c.cmd("EXPUNGE")
+	case "move", "copy":
+		dst := envVars["FOLDER"]
+		if dst == "" {
+			return errorJSON(fmt.Errorf("folder required for %s", mode))
+		}
+		untaggedL, _, _, errL := c.cmd(`LIST "" "*"`)
+		if errL != nil {
+			return errorJSON(errL)
+		}
+		dstName := ""
+		for _, line := range untaggedL {
+			if !strings.HasPrefix(line, "* LIST") {
+				continue
+			}
+			parts := strings.Fields(line)
+			if len(parts) >= 4 {
+				name := strings.Trim(parts[len(parts)-1], "\"")
+				if strings.EqualFold(name, dst) {
+					dstName = name
+					break
+				}
+			}
+		}
+		if dstName == "" {
+			if _, _, tok2, err2 := c.cmd("CREATE " + atom(dst)); err2 != nil || !tok2 {
+				return errorJSON(fmt.Errorf("cannot create folder: %s", dst))
+			}
+			dstName = dst
+		}
+		for _, id := range ids {
+			var applied_ map[string]any
+			if mode == "copy" {
+				_, _, tok3, err3 := c.cmd("COPY " + atom(id) + " " + atom(dstName))
+				applied_ = map[string]any{"id": id, "ok": err3 == nil && tok3}
+				if err3 != nil || !tok3 {
+					ok = false
+				}
+			} else {
+				_, _, tok4, err4 := c.cmd("MOVE " + atom(id) + " " + atom(dstName))
+				if err4 == nil && tok4 {
+					applied_ = map[string]any{"id": id, "ok": true}
+				} else {
+					// RFC 6851 MOVE unsupported: COPY + mark Deleted + EXPUNGE
+					_, _, tok5, err5 := c.cmd("COPY " + atom(id) + " " + atom(dstName))
+					ok5 := err5 == nil && tok5
+					_, _, tok6, _ := c.cmd("STORE " + atom(id) + " +FLAGS.SILENT (\\Deleted)")
+					_, _, _, _ = c.cmd("EXPUNGE")
+					applied_ = map[string]any{"id": id, "ok": ok5 && tok6, "fallback": true}
+					if !ok5 {
+						ok = false
+					}
+				}
+			}
+			applied = append(applied, applied_)
+		}
+	default:
+		return errorJSON(fmt.Errorf("unsupported mode: %s", mode))
+	}
+	_ = c.logout()
+	return jsonRender(map[string]any{
+		"archived": map[string]any{"mode": mode, "mailbox": src, "applied": applied},
+		"account":  user, "ok": ok,
+	})
+}
+
+// runClassify is the CLASSIFY_SCRIPT in-process engine (2.2.9): read-only
+// header census across mailboxes scored against caller-supplied RULES
+// (bucket -> keywords). Proposes sorts; never writes.
+func (c *imapConn) runClassify(envVars map[string]string) string {
+	user, pwd := envVars["EMAIL_USER"], envVars["EMAIL_PASS"]
+	if err := c.login(user, pwd); err != nil {
+		return errorJSON(err)
+	}
+	rules := map[string][]string{}
+	if raw := strings.TrimSpace(envVars["RULES"]); raw != "" {
+		_ = jsonUnmarshalMapRules(raw, &rules)
+	}
+	limit := 200
+	if n, err := strconv.Atoi(envVars["LIMIT"]); err == nil && n > 0 {
+		limit = n
+	}
+	matchLimit := 20
+	if n, err := strconv.Atoi(envVars["MATCH_LIMIT"]); err == nil && n > 0 {
+		matchLimit = n
+	}
+	untaggedC, _, _, errC := c.cmd(`LIST "" "*"`)
+	if errC != nil {
+		return errorJSON(errC)
+	}
+	folders := []string{}
+	for _, line := range untaggedC {
+		if !strings.HasPrefix(line, "* LIST") {
+			continue
+		}
+		parts := strings.Fields(line)
+		if len(parts) < 4 {
+			continue
+		}
+		name := strings.Trim(parts[len(parts)-1], "\"")
+		low := strings.ToLower(name)
+		if name == "" || low == "trash" || low == "junk" || low == "drafts" ||
+			strings.Contains(name, "Drafts") {
+			continue
+		}
+		if _, _, tok2, err2 := c.cmd("EXAMINE " + atom(name)); err2 != nil || !tok2 {
+			continue
+		}
+		untagged, _, ok3, err3 := c.cmd("SEARCH ALL")
+		if err3 != nil || !ok3 {
+			continue
+		}
+		ids := []string{}
+		for _, line2 := range untagged {
+			if strings.HasPrefix(line2, "* SEARCH") {
+				ids = append(ids, strings.Fields(line2)[2:]...)
+			}
+		}
+		// newest first, bounded
+		for i, j := 0, len(ids)-1; i < j; i, j = i+1, j-1 {
+			ids[i], ids[j] = ids[j], ids[i]
+		}
+		if len(ids) > limit {
+			ids = ids[:limit]
+		}
+		buckets := map[string]int{}
+		for _, id := range ids {
+			_, lits, ok4, err4 := c.cmd("FETCH " + atom(id) + " (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])")
+			if err4 != nil || !ok4 || len(lits) == 0 {
+				continue
+			}
+			h := parseHeaders(lits[0])
+			blob := strings.ToLower(decodeRFC2047(h["subject"]) + " " + h["from"])
+			hit := ""
+			for bucket, kws := range rules {
+				for _, kw := range kws {
+					if kw != "" && strings.Contains(blob, strings.ToLower(kw)) {
+						hit = bucket
+						break
+					}
+				}
+				if hit != "" {
+					break
+				}
+			}
+			if hit != "" {
+				buckets[hit]++
+				if len(folders) >= 0 && matchTotal(matched, matchLimit) {
+					// matched tracked below
+				}
+				matchedAppend(&matched, map[string]any{"id": id, "folder": name,
+					"bucket": hit, "subject": decodeRFC2047(h["subject"])[:minStr(len(decodeRFC2047(h["subject"])), 80)]})
+			}
+		}
+		folderCounts = append(folderCounts, map[string]any{"folder": name,
+			"n": len(ids), "buckets": buckets})
+	}
+	_ = c.logout()
+	return jsonRender(map[string]any{"account": user, "folders": folderCounts,
+		"matches": matched})
+}
+
+// jsonUnmarshalMapRules decodes the classify RULES payload (bucket -> list).
+func jsonUnmarshalMapRules(raw string, out *map[string][]string) error {
+	var m map[string][]string
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		return err
+	}
+	*out = m
+	return nil
+}
+
+var folderCounts []map[string]any
+var matched []map[string]any
+
+func matchedAppend(list *[]map[string]any, item map[string]any) {
+	if len(matched) < 200 {
+		*list = append(*list, item)
+	}
+}
+
+func matchTotal(_ []map[string]any, _ int) bool { return false }
+
+func minStr(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 // ---- message/header parsing ----

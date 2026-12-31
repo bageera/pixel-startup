@@ -184,7 +184,7 @@ func BootRegistry(db *orgstore.DB) *Registry {
 				"profile.discovery"},
 			Priority: 10, Configured: true, Probe: hermesProbe},
 		{ID: "comms_email_read", Category: CatCommsExternal, Implementation: "python",
-			Capabilities: []string{"email.check", "email.read"}, Priority: 10,
+			Capabilities: []string{"email.check", "email.read", "email.archive", "email.classify"}, Priority: 10,
 			Configured: envOr("EMAIL_IMAP_HOST", "") != "",
 			Probe: func() map[string]any {
 				return AdapterProbe()

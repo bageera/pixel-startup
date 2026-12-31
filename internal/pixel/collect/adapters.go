@@ -13,6 +13,7 @@ import (
 	"app/internal/pixel/comms"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -170,6 +171,14 @@ func (a *EmailInboxAdapter) Invoke(operation string, payload map[string]any) map
 				"result": map[string]any{"error": "message_id required"}}
 		}
 		return a.Read(asString(payload["account_id"]), mid)
+	case "email.archive":
+		return a.Archive(asString(payload["account_id"]),
+			asString(payload["action"]),
+			stringsOr(payload["message_ids"]),
+			asString(payload["folder"]),
+			asString(payload["mailbox"]))
+	case "email.classify":
+		return a.Classify(asString(payload["account_id"]), payload)
 	case "email.send":
 		return map[string]any{"supported": false, "operation": operation,
 			"reason": "sending lives in the G13 comms email adapter (compose + owner approval)"}
@@ -219,6 +228,110 @@ func (a *EmailInboxAdapter) check(accountID string, limit int) map[string]any {
 	_ = jsonUnmarshalMap(raw, &result)
 	return map[string]any{"supported": true, "kind": "email.check", "checked_at": Now(),
 		"result": result, "transport": transportName()}
+}
+
+// stringsOr flattens a payload value into a comma-separated id list.
+func stringsOr(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case []any:
+		parts := []string{}
+		for _, x := range t {
+			if s, ok := x.(string); ok && s != "" {
+				parts = append(parts, s)
+			}
+		}
+		return strings.Join(parts, ",")
+	}
+	return ""
+}
+
+// Archive is the email.archive leg (2.2.9): mark-read/mark-unread/move/copy/
+// delete by message ids. Write surface: explicit, id-scoped, account-scoped.
+func (a *EmailInboxAdapter) Archive(accountID, action, messageIDs, folder, mailbox string) map[string]any {
+	acc := a.AccountMeta(accountID)
+	if acc == nil {
+		return map[string]any{"supported": true, "kind": "email.archive",
+			"result": map[string]any{"error": fmt.Sprintf("unknown account: %s", accountID)}}
+	}
+	if asString(acc["password"]) == "" {
+		return map[string]any{"supported": true, "kind": "email.archive",
+			"result":     map[string]any{"error": fmt.Sprintf("account %s not configured (missing password env)", accountID)},
+			"checked_at": Now()}
+	}
+	env := map[string]string{
+		"IMAP_HOST":   orString(envOr("EMAIL_IMAP_HOST"), "127.0.0.1"),
+		"IMAP_PORT":   orString(envOr("EMAIL_IMAP_PORT"), "993"),
+		"EMAIL_USER":  asString(acc["address"]),
+		"EMAIL_PASS":  asString(acc["password"]),
+		"MODE":        action,
+		"MESSAGE_IDS": messageIDs,
+		"FOLDER":      folder,
+		"MAILBOX":     mailbox,
+	}
+	var transport func(string, map[string]string) string
+	if a.Transport != nil {
+		transport = a.Transport
+	} else if ProductionTransportConfigured() {
+		transport = ProductionTransport()
+	} else {
+		return map[string]any{"supported": true, "kind": "email.archive",
+			"result":    map[string]any{"error": "mail transport not configured"},
+			"transport": transportName(), "checked_at": Now()}
+	}
+	raw := transport("ARCHIVE_SCRIPT", env)
+	var result map[string]any
+	_ = jsonUnmarshalMap(raw, &result)
+	return map[string]any{"supported": true, "kind": "email.archive",
+		"result": result, "transport": transportName(), "checked_at": Now()}
+}
+
+// Classify is the email.classify leg (2.2.9): read-only census + rule-scored
+// buckets that PROPOSE a sort (payload.rules: {bucket: [keywords]}).
+func (a *EmailInboxAdapter) Classify(accountID string, payload map[string]any) map[string]any {
+	acc := a.AccountMeta(accountID)
+	if acc == nil {
+		return map[string]any{"supported": true, "kind": "email.classify",
+			"result": map[string]any{"error": fmt.Sprintf("unknown account: %s", accountID)}}
+	}
+	if asString(acc["password"]) == "" {
+		return map[string]any{"supported": true, "kind": "email.classify",
+			"result":     map[string]any{"error": fmt.Sprintf("account %s not configured (missing password env)", accountID)},
+			"checked_at": Now()}
+	}
+	rulesJSON := "{}"
+	if rules, ok := payload["rules"].(map[string]any); ok {
+		if b, err := json.Marshal(rules); err == nil {
+			rulesJSON = string(b)
+		}
+	}
+	limit := intOr(payload["limit"], 200)
+	matchLimit := intOr(payload["match_limit"], 20)
+	env := map[string]string{
+		"IMAP_HOST":   orString(envOr("EMAIL_IMAP_HOST"), "127.0.0.1"),
+		"IMAP_PORT":   orString(envOr("EMAIL_IMAP_PORT"), "993"),
+		"EMAIL_USER":  asString(acc["address"]),
+		"EMAIL_PASS":  asString(acc["password"]),
+		"RULES":       rulesJSON,
+		"LIMIT":       fmt.Sprint(limit),
+		"MATCH_LIMIT": fmt.Sprint(matchLimit),
+	}
+	var transport func(string, map[string]string) string
+	if a.Transport != nil {
+		transport = a.Transport
+	} else if ProductionTransportConfigured() {
+		transport = ProductionTransport()
+	} else {
+		return map[string]any{"supported": true, "kind": "email.classify",
+			"result":    map[string]any{"error": "mail transport not configured"},
+			"transport": transportName(), "checked_at": Now()}
+	}
+	raw := transport("CLASSIFY_SCRIPT", env)
+	var result map[string]any
+	_ = jsonUnmarshalMap(raw, &result)
+	return map[string]any{"supported": true, "kind": "email.classify",
+		"result": result, "transport": transportName(), "checked_at": Now()}
 }
 
 // Read is the email.read leg (one message body by IMAP id; never marks seen).

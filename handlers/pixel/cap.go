@@ -63,6 +63,19 @@ func DefaultRuntime() (*Runtime, error) {
 		Adapters: capexec.SyntheticAdapters(),
 	}
 	exec.Adapters["delegate_task"] = capexec.MakeDelegationAdapter(db, registry, audit)
+	inbox := inboxAdapter()
+	exec.Adapters["email_check"] = func(payload map[string]any, _, _ string) map[string]any {
+		return inbox.Invoke("email.check", payload)
+	}
+	exec.Adapters["email_read"] = func(payload map[string]any, _, _ string) map[string]any {
+		return inbox.Invoke("email.read", payload)
+	}
+	exec.Adapters["email_archive"] = func(payload map[string]any, _, _ string) map[string]any {
+		return inbox.Invoke("email.archive", payload)
+	}
+	exec.Adapters["email_classify"] = func(payload map[string]any, _, _ string) map[string]any {
+		return inbox.Invoke("email.classify", payload)
+	}
 	if url := strings.TrimRight(os.Getenv("MATTERMOST_URL"), "/"); url != "" && strings.TrimSpace(os.Getenv("MATTERMOST_TOKEN")) != "" {
 		var mmChannels []string
 		for _, ch := range strings.Split(os.Getenv("MATTERMOST_CHANNELS"), ",") {
