@@ -13,6 +13,9 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 		laraveltest.Env(map[string]string{
 			"APP_ENV":              "testing",
 			"APP_DEBUG":            "true",
+			// Feature batteries ride sqlite::memory (parity_test.go pattern);
+			// CI hosts have no DATABASE_URL provisioned.
+			"DATABASE_URL":         "sqlite::memory:",
 			"BCRYPT_ROUNDS":        "4",
 			"BROADCAST_CONNECTION": "discard",
 			"CACHE_STORE":          "memory",
