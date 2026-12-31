@@ -212,8 +212,8 @@ func TestEOL1A_LegacyEnvAccountsIntact(t *testing.T) {
 	t.Setenv("EMAIL_PASSWORD", "")
 	t.Setenv("EMAIL_IMAP_HOST", "")
 	accounts := authAdapter.Accounts()
-	if len(accounts) != 10 {
-		t.Fatalf("legacy table rows: %d", len(accounts))
+	if len(accounts) != 14 {
+		t.Fatalf("2.2.x account table rows: %d", len(accounts))
 	}
 	for _, row := range accounts {
 		if configured, ok := row["configured"].(bool); !ok || configured {
@@ -246,7 +246,7 @@ func TestEOL1A_LegacyEnvAccountsIntact(t *testing.T) {
 	writeJSON(t, filepath.Join(home, "runtime", "active_sessions.json"),
 		map[string]any{"entries": []any{}})
 	t.Setenv("HERMES_HOME", home)
-	if after := authAdapter.Accounts(); len(after) != 10 {
+	if after := authAdapter.Accounts(); len(after) != 14 {
 		t.Fatalf("harness with zero mailboxes minted accounts: %d", len(after))
 	}
 }

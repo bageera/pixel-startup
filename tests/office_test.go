@@ -67,9 +67,13 @@ func TestParityBatteryFrameworkOfficeRoutes(t *testing.T) {
 	}
 	// R7-c1: openclaw_gateway row — v1 byte shape (candidate / configured /
 	// never connected / no observed; sorted by id keeps it adjacent to others)
+	// The services body carries TWO openclaw_gateway rows since the 2.2.x
+	// infra-registry wiring: the agent_harness execution row (pinned here)
+	// and an InfraProviders activity_reporting row. Select by category.
 	ocRow := map[string]any{}
 	for _, s := range services {
-		if row, _ := s.(map[string]any); asString(row["id"]) == "openclaw_gateway" {
+		if row, _ := s.(map[string]any); asString(row["id"]) == "openclaw_gateway" &&
+			asString(row["category"]) == "agent_harness" {
 			ocRow = row
 		}
 	}

@@ -133,8 +133,10 @@ func TestLitellmProbeLeg(t *testing.T) {
 	}
 }
 
-// TestInfraCandidateParity (R9-c2): v1 infra rows other than litellm have NO
-// probe method — a live /health must never promote them.
+// TestInfraCandidateParity — superseded premise, retained as promotion check:
+// v1.8 had no odoo probe (R9-c2), but the 2.2.x provider-probe line wired
+// evidence-gated probes for infra rows (README "Two-Layer Operation" / the
+// onboarding runbook). A live /health now promotes odoo candidate -> qualified.
 func TestInfraCandidateParity(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK) // /health answers fine
@@ -142,8 +144,8 @@ func TestInfraCandidateParity(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("ODOO_URL", srv.URL)
 	_, row := rowState(t, "odoo")
-	if row["state"] != "candidate" || row["configured"] != true || row["connected"] != false {
-		t.Fatalf("odoo must stay candidate (v1: no probe method): %v", row)
+	if row["state"] != "qualified" || row["configured"] != true || row["connected"] != true {
+		t.Fatalf("odoo must promote on live /health evidence (2.2.x probe ladder): %v", row)
 	}
 }
 
