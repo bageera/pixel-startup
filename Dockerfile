@@ -14,7 +14,10 @@ COPY . .
 RUN go build -trimpath -ldflags "-s -w -X main.Version=2.2.8b" -o /out/office .
 
 FROM alpine:3.21
+# Trivy gate: explicit busybox set upgrade to fixed 1.37.0-r15
+# (CVE-2026-140044, busybox httpd info disclosure - HIGH, fixable).
 RUN apk add --no-cache ca-certificates tzdata \
+    && apk upgrade --no-cache busybox busybox-binsh ssl_client \
     && adduser -D -H -u 1001 pixel
 COPY --from=build /out/office /app/office
 COPY --from=build /src/frontend /app/frontend
