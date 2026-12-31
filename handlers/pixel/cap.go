@@ -82,6 +82,26 @@ func DefaultRuntime() (*Runtime, error) {
 			return resp
 		}
 	}
+	// 2.2.10 email_compose: approval-gated external email (compose + send).
+	// Engine: EmailAdapter (compose, owner-approval policy, replay dedup).
+	// Transport: net/smtp STARTTLS from EMAIL_* env when present; nil client
+	// = honest BLOCKED sends (compose still returns pending_approval drafts).
+	emailHost := collect.DefaultSMTPHost
+	if v := strings.TrimSpace(os.Getenv("SMTP_HOST")); v != "" {
+		emailHost = v
+	}
+	emailAdapter := collect.NewEmailAdapter(collect.SMTPSendClient(emailHost, os.Getenv("EMAIL_USER"), os.Getenv("EMAIL_PASSWORD")))
+	exec.Adapters["email_compose"] = func(payload map[string]any, employeeID, credential string) map[string]any {
+		op, _ := payload["operation"].(string)
+		if op == "" {
+			op = "email.compose"
+		}
+		out, err := emailAdapter.Invoke(op, payload)
+		if err != nil {
+			return map[string]any{"ok": false, "error": err.Error()}
+		}
+		return out
+	}
 	settings := pixelauth.LoadSettings()
 	// v1: workload_tokens={settings.pixel_api_token or "": "workload.automation"}
 	exec.WorkloadTokens = map[string]string{settings.APIToken: "workload.automation"}

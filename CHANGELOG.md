@@ -5,7 +5,27 @@ user-visible changes only, [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
-## [2.2.x] — 2026-12-27 through 2026-12-30
+## [2.2.x] — 2026-12-27 through 2026-12-31
+
+### 2.2.10 — email.send: approval-gated external email (2026-12-31)
+
+- **`email.send` (G13 comms, executor registry):** `RequiresApproval: true`,
+  adapter `email_compose`, scopes `mail.send` + `company`. Compose returns
+  `pending_approval` drafts (Nocturnal letterhead applied); send requires an
+  owner-approved draft (`status: approved`, `by:` set) plus the
+  capability-level approval row; replay dedup per `draft_id`.
+- **Transport:** `net/smtp` STARTTLS submission built from the pod's
+  `EMAIL_USER`/`EMAIL_PASSWORD` env (`SMTP_HOST` override; default
+  `mail2.nocturnalinc.com:587`). A server that does not offer STARTTLS is
+  refused (no plaintext auth path). Absent env = nil transport = honest
+  BLOCKED sends; compose still returns drafts.
+- **Statics 404 fix:** repo umask (640) rode 'COPY . .' into the image as root:root - the pixel runtime user could not read /app/index.html, frontend/dist/*, or assets (visual office 404 under the Go backend since cutover). All runtime static COPY lines now use --chown=pixel:pixel.
+
+### 2.2.9 — office-native email archive & sort (2026-12-31)
+
+- **`email.archive`** — first write surface: mark-read/mark-unread/move/copy
+  explicit message ids on one office account (id-scoped writes only).
+- **`email.classify`** — read-only census + rule-scored buckets per account.
 
 ### 2.2.8 — synchronous result persistence + model selection fix
 

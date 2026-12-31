@@ -68,6 +68,10 @@ var Capabilities = map[string]*Capability{
 	"messaging.post": {CapabilityID: "messaging.post", Adapter: "comm_post",
 		Scopes:      []string{"comms.post", "company"},
 		Description: "G23 federation: pixel-owned outbound comms post (comm.post adapter; channel from payload)."},
+	"email.send": {CapabilityID: "email.send", Adapter: "email_compose",
+		Scopes:           []string{"mail.send", "company"},
+		RequiresApproval: true,
+		Description:      "G13 comms: approval-gated external email delivery (compose + owner approval + replay dedup; unconfigured transport = honest BLOCKED)."},
 }
 
 // ---- providers.py: credentials resolved INSIDE the executor boundary only ----

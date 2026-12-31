@@ -12,10 +12,14 @@ package collect
 import (
 	"app/internal/pixel/comms"
 	"crypto/sha256"
+	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/smtp"
 	"os"
 	"regexp"
 	"strings"
@@ -423,6 +427,116 @@ type EmailAdapter struct {
 // NewEmailAdapter constructs the compose/send pair; nil client = blocked sends.
 func NewEmailAdapter(client func(map[string]any) int) *EmailAdapter {
 	return &EmailAdapter{Client: client, Sent: map[string]bool{}}
+}
+
+// SMTPSendClient returns a draft->status transport over net/smtp STARTTLS
+// (2.2.10): reads recipients/subject/body_text off the draft. Empty host or
+// missing credentials yields nil, which the engine treats as honest BLOCKED
+// sends. Auth and Data are only attempted after STARTTLS is negotiated; a
+// server that does not offer STARTTLS is refused (no plaintext auth path).
+func SMTPSendClient(host, user, pass string) func(map[string]any) int {
+	if strings.TrimSpace(host) == "" || strings.TrimSpace(user) == "" || pass == "" {
+		return nil
+	}
+	return func(draft map[string]any) int { return smtpSend(host, user, pass, draft) }
+}
+
+// DefaultSMTPHost is the office Mailcow submission endpoint (mail2).
+const DefaultSMTPHost = "mail2.nocturnalinc.com:587"
+
+func smtpSend(host, user, pass string, draft map[string]any) int {
+	recips := []string{}
+	switch r := draft["recipients"].(type) {
+	case []string:
+		recips = r
+	case []any:
+		for _, v := range r {
+			if s, ok := v.(string); ok {
+				recips = append(recips, s)
+			}
+		}
+	}
+	if len(recips) == 0 {
+		return 0
+	}
+	subject := asString(draft["subject"])
+	body := asString(draft["body_text"])
+	// dialAddr always carries a port; serverName is the bare hostname for TLS.
+	dialAddr, serverName := host, host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		serverName = h
+	} else {
+		dialAddr = net.JoinHostPort(host, "587")
+	}
+	c, err := smtp.Dial(dialAddr)
+	if err != nil {
+		return 0
+	}
+	defer c.Close()
+	if ok, _ := c.Extension("STARTTLS"); ok {
+		if err := c.StartTLS(&tls.Config{ServerName: serverName}); err != nil {
+			return 0
+		}
+	} else {
+		return 0 // no TLS offered: refuse to authenticate in the clear
+	}
+	if err := c.Auth(smtp.PlainAuth("", user, pass, serverName)); err != nil {
+		return 0
+	}
+	if err := c.Mail(user); err != nil {
+		return 0
+	}
+	for _, r := range recips {
+		if err := c.Rcpt(r); err != nil {
+			return 0
+		}
+	}
+	msg := buildRFC822(user, recips, subject, body)
+	w, err := c.Data()
+	if err != nil {
+		return 0
+	}
+	if _, werr := w.Write([]byte(msg)); werr != nil {
+		return 0
+	}
+	if werr := w.Close(); werr != nil {
+		return 0
+	}
+	_ = c.Quit() // quit failure does not erase an accepted message
+	return 250
+}
+
+// buildRFC822 renders a plain-text RFC 5322 message with CRLF line endings;
+// non-ASCII subjects are B-encoded per RFC 2047.
+func buildRFC822(from string, to []string, subject, body string) string {
+	sub := subject
+	if !isASCII(sub) {
+		sub = "=?utf-8?B?" + base64.StdEncoding.EncodeToString([]byte(sub)) + "?="
+	}
+	lines := []string{
+		"From: " + from,
+		"To: " + strings.Join(to, ", "),
+		"Subject: " + sub,
+		"Date: " + time.Now().Format(time.RFC1123Z),
+		"Message-ID: <" + fmt.Sprintf("%d.smtp", time.Now().UnixNano()) + ">",
+		"MIME-Version: 1.0",
+		"Content-Type: text/plain; charset=utf-8",
+		"Content-Transfer-Encoding: 8bit",
+		"",
+	}
+	for _, l := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+		lines = append(lines, l) // dot-stuffing is net/smtp's job; do not mutate body lines
+	}
+	return strings.Join(lines, "\r\n") + "\r\n"
+}
+
+func isASCII(s string) bool {
+	for _, r := range s {
+		if r > 127 {
+			return false
+		}
+	}
+	return true
 }
 
 // ComposeDraft is compose_draft: harmless alone.
