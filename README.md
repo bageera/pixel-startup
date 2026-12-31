@@ -8,7 +8,7 @@ analysis and route projection — with verified backwards-compatible SQLite.
 
 ## Status
 
-- **Deployed:** `pixel-startup-go:2.2.8` on gamma k3s (pod `pixel-backend-go`,
+- **Deployed:** `pixel-startup-go:2.2.10` on gamma k3s (pod `pixel-backend-go`,
   namespace `pixel-office`). Version endpoint truthful.
 - GO-0…GO-9 closed; implementation baseline `d7bacd2`; packaging DEP-1
   → `ghcr.io/bageera/pixel-startup-go:2.0.0-rc.1`.

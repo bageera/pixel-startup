@@ -11,7 +11,7 @@ ENV CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go build -trimpath -ldflags "-s -w -X main.Version=2.2.8b" -o /out/office .
+RUN go build -trimpath -ldflags "-s -w -X main.Version=2.2.10" -o /out/office .
 
 FROM alpine:3.21
 # Trivy gate: explicit busybox set upgrade to fixed 1.37.0-r15
