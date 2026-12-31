@@ -19,6 +19,7 @@ user-visible changes only, [Keep a Changelog](https://keepachangelog.com/en/1.1.
   `mail2.nocturnalinc.com:587`). A server that does not offer STARTTLS is
   refused (no plaintext auth path). Absent env = nil transport = honest
   BLOCKED sends; compose still returns drafts.
+- **Statics 404 fix:** repo umask (640) rode 'COPY . .' into the image as root:root - the pixel runtime user could not read /app/index.html, frontend/dist/*, or assets (visual office 404 under the Go backend since cutover). All runtime static COPY lines now use --chown=pixel:pixel.
 
 ### 2.2.9 — office-native email archive & sort (2026-12-31)
 
