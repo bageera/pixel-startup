@@ -68,7 +68,7 @@ jobs:
         run: echo "ref=$(echo "${{ steps.meta.outputs.tags }}" | head -n1 | xargs)" >> "$GITHUB_OUTPUT"
 
       - name: Trivy scan (gate)
-        uses: aquasecurity/trivy-action@v0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.scanref.outputs.ref }}
           format: table
