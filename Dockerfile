@@ -19,11 +19,11 @@ FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata \
     && apk upgrade --no-cache busybox busybox-binsh ssl_client \
     && adduser -D -H -u 1001 pixel
-COPY --from=build /out/office /app/office
-COPY --from=build /src/frontend /app/frontend
-COPY --from=build /src/assets /app/assets
-COPY --from=build /src/index.html /src/dashboard.html /app/
-COPY --from=build /src/public /app/public
+COPY --from=build --chown=pixel:pixel /out/office /app/office
+COPY --from=build --chown=pixel:pixel /src/frontend /app/frontend
+COPY --from=build --chown=pixel:pixel /src/assets /app/assets
+COPY --from=build --chown=pixel:pixel /src/index.html /src/dashboard.html /app/
+COPY --from=build --chown=pixel:pixel /src/public /app/public
 # v1 uvicorn binds 0.0.0.0 (framework default is 127.0.0.1).
 ENV APP_ENV=production SERVER_HOST=0.0.0.0
 WORKDIR /app
